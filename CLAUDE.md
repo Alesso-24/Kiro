@@ -19,14 +19,17 @@ Kiro/
   estudio/calificar_50.html    <- hoja para calificar 50 criaturas base (guarda JSON en Descargas)
   firmware/Kiro_Eyes/         <- EyesCore.h (motor, sin hardware) + Kiro_Eyes.ino (pantalla, botones, serial, EEPROM)
   firmware/XIAO_GC9A01_Test/   <- prueba original pantalla+botones
+  firmware/Kiro_Bringup/       <- diagnostico de la PCB (lineas, I2C, WHO_AM_I, ADC, acelerometro); Kiro_Diag_Lineas/ (subida/bajada de cada linea), Kiro_Diag_Botones/ (cambios de botones), PCB_Test/ (prueba previa del 20-nov)
   herramientas/arnes/          <- harness.cpp / ident.cpp / soak.cpp: compilan el MISMO EyesCore.h en PC
-  herramientas/serial/         <- stress_serial.py, id_serial.py, birth_perf_serial.py (pruebas en la placa)
+  herramientas/serial/         <- stress_serial.py, id_serial.py, birth_perf_serial.py, monitor_bateria.py (pruebas en la placa)
   respaldos/v37_madura/        <- punto de restauración (EyesCore.h, .ino, kiro_v4.html)
   alternativa_genoma_clips/    <- sistema anterior documentado, NO usado
 ```
 Flujo: se afina la animación en `estudio/kiro_v4.html` (en SU navegador, Chrome) -> se porta 1:1 a `EyesCore.h` -> se verifica con el arnés PC -> se compila y sube -> se mide -> se guarda respaldo en `respaldos/`.
 
 ## Hardware y cableado (verificado 2026-11-14)
+> **Desde 2026-11-28 el firmware usa el pinout de la PCB Kiro v1** (`#define KIRO_PCB 1` en `Kiro_Eyes.ino`: DC=GPIO28, sin RST, DISP_PWR=GPIO5, botón verde=GPIO4, energía del display por Q1). La tabla de abajo es la de la protoboard original (`KIRO_PCB 0`). Pinout de la PCB y mediciones: `docs/12-bringup-mediciones.md`.
+
 Seeed XIAO RP2350 + GC9A01 redonda 240x240 (7 pines, sin BL ni TE) + 2 botones a GND (INPUT_PULLUP). `setRotation(2)`. Sin MPU/micrófono/sensor de batería aún.
 | Pantalla | XIAO | GPIO | | Botón | XIAO | GPIO |
 |---|---|---|---|---|---|---|
@@ -61,11 +64,12 @@ Puerto COM6 (a veces COM5); cerrar monitores serie antes de subir. Compila: ~116
 |---|---|
 | Azul corto | Siguiente emoción (~3.4 s): curioso, feliz, amor, sorprendido, orgulloso, hype, cara llena, pantalla de color, enojado, triste, ansioso, frío, mareado, bostezo, batería baja, guiño, eléctrico (17) |
 | Azul largo (0.8 s) | Ver batería (ojos-medidor) |
+| Azul 3 s | **Apagar** (deep sleep DORMANT: pantalla y Q1 off; despierta con el azul; la criatura se conserva) |
 | Verde (mantener) | Amor |
 | Verde 5 s | Renacer: criatura nueva, nacimiento, se guarda (EEPROM, magic `0xA110C0DF` + seed). PROVISIONAL |
 Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, abre los ojos contenta.
 **Autonomía**: emoción espontánea cada ~25-45 s; 35 s sin tocar = bostezo; 100 s = bostezo y duerme (arcos; la pantalla no se apaga); cualquier botón despierta. Eléctrico y batería baja NO salen solos. Batería SIMULADA (100->3 % en 3 min, 1 min vacía, ciclo).
-**Serial 115200**: `1..9` expresión, espacio siguiente, `t` otro color (sin guardar), `n` criatura nueva sin guardar, `R` renacer y guardar, `?` imprime `[ID]`, `w` guiño, `v` batería, `j` ruido, `k`/`K` sacudida, `x` desprecio, `b` batería simulada on/off, `f` velocidad SPI (25/31/42/62 MHz), `d` línea de rendimiento. **Evitar `u` (USB) e `i` (frío)**: dejan banderas activas hasta reiniciar.
+**Serial 115200**: `1..9` expresión, espacio siguiente, `t` otro color (sin guardar), `n` criatura nueva sin guardar, `R` renacer y guardar, `?` imprime `[ID]`, `w` guiño, `v` batería, `j` ruido, `k`/`K` sacudida, `x` desprecio, `b` batería simulada on/off, `f` velocidad SPI (25/31/42/62 MHz), `d` línea de rendimiento, `z` apagar (deep sleep), `B` ADC crudo de los dos divisores de batería, `H` reconexión en caliente de la pantalla on/off, `I` reinicializar la pantalla. **Evitar `u` (USB) e `i` (frío)**: dejan banderas activas hasta reiniciar.
 
 ## Pantalla y rendimiento (lecciones que no se deben perder)
 - Doble buffer RGB565 + DMA por SPI0 a 16 bits; solo se envían las filas que cambiaron (fb vs shown; `forceFull` si el DMA falla).
@@ -80,13 +84,15 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - Trampas de herramienta: comandos Bash largos/heredocs grandes fallan -> escribir script con Write y ejecutarlo; Python en Windows no entiende `/tmp`; `ffmpeg` del PC es de 2013 (usar OpenCV); bajo Windows ojo con CRLF.
 
 ## Estado y pendientes
-Última carga en la placa documentada: V36d (17 emociones en azul) = la versión del Estudio v4 final; V37 = esta reestructuración (sin cambios de motor; solo se actualizó el comentario de cabecera del .ino). No se re-subió a la placa tras reestructurar.
+**Estado (2026-11-28)**: la PCB Kiro v1 está ensamblada y corriendo `Kiro_Eyes` (V38 + pinout de PCB, apagado por azul 3 s, medidor de batería real, protecciones de arranque, botones activos, `ALLOW_REBIRTH 1`, `hotplug` apagado). Pantalla soldada a J1 y funcionando a ~60 fps; batería baja y **cargando**; **el LIS3DH NO funciona** (fugas a GND en SDA/SCL/INT2/D3; hipótesis: flux o puente bajo el LGA; limpiar con alcohol el lunes y remedir). Todas las mediciones del día están en `docs/12-bringup-mediciones.md`. Se perdió la criatura guardada anterior (renacer accidental por D9 a GND sin botón); hoy hay una criatura nueva.
 1. **Calificar las 50 criaturas base** (`estudio/calificar_50.html`) para afinar el generador.
 2. Confirmar en la pantalla real: nacimiento V36, SPI 41.7 MHz sin basura, botón verde 5 s físico.
 3. Tearing (ver arriba).
 3b. Confirmar en pantalla real la intro KIRO (puntos legibles, transicion, caida puntual a 43 fps).
 4. Seguir puliendo animaciones en el navegador y portarlas a la placa una a una.
 5. Decidir si "eléctrico" queda fijo en la rotación azul (no quitarlo del código).
+5b. **LIS3DH**: limpiar con alcohol isopropílico + cepillo, remedir D3/D4/D5/D7 a GND (fugas de ~0.2-5 kΩ), escanear I2C (0x18) y leer `WHO_AM_I` (0x33); si no mejora, retrabajo con calor o módulo externo. Luego usar `LIS_INT2` (D7) para despertar.
+5c. Medir el consumo real en deep sleep (batería sola), la caída de Q1 con la pantalla brillante, y revisar el origen del parpadeo previo; capacitor en `VBAT_DIV` (D0); ventana protectora para la pantalla en la carcasa (el polarizador se raya con facilidad, límite ~lápiz HB).
 6. Futuro: guardar stats en flash, MPU6050/micrófono/temperatura/USB/batería reales (la lógica de `Motion.h` está en la alternativa), "swap eyes" entre dispositivos.
 
 ## Electronica (resumen; detalle en docs/)
@@ -96,6 +102,12 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - docs/09-inconsistencias.md lista 14 hallazgos (criticos: D3 != GPIO29, boton verde vs INT2, pines del LIS3DH en las notas, contorno con pestana, BOM/JST).
 
 ## Bitácora breve
+- 2026-11-28: **Primer bring-up en la PCB Kiro v1** (XIAO soldada, pantalla soldada después). Firmware `Kiro_Eyes.ino` ahora con `KIRO_PCB 1` (DC=GPIO28, CS=27, sin RST, DISP_PWR=GPIO5 LOW=ON, SCK=2, MOSI=3, botones GPIO0 azul y GPIO4 verde), `KIRO_NO_BTN 0`, `ALLOW_REBIRTH 0` (verde 5 s ya NO renace; serial `R` sí), reconexión en caliente `hotplug=false` (serial `H` activa: corta/da energía con Q1 y reinicializa cada 5 s; `I` reinicia ya). Pantalla se ve bien a 60 fps (Alessandro: "parece funcionar bien"); tuvo un parpadeo antes de soldarla, causa NO confirmada (sospechas: contacto sin soldar, o caída de tensión en Q1 BSS84 si vuelve: probar puente J1 pin1↔pin7).
+  - **LIS3DH NO funciona**: SDA(D4) ~0.2 kΩ a GND, SCL(D5), INT2(D7) y gate de Q1 (D3) con fugas de ~3-5 kΩ a GND (medido con 20k, sin unidad en pantalla = kΩ). 3V3 sí llega (3.26 V en J1 p1, R1/R2/R5, C5). Control D1/D2/D6/D8/D9/D10 = abierto. Hipótesis: flux/puente bajo el LGA (sin pistola de calor). **Pendiente lunes**: limpiar con alcohol isopropílico + cepillo y remedir; si persiste, retrabajo con calor o módulo LIS3DH externo. Sketches de diagnóstico: `firmware/Kiro_Bringup/`.
+  - **Se perdió la criatura guardada**: D9 leía GND y el firmware hizo "renacer" (guardó semilla nueva). Ahora hay protección en el arranque y el renacer por botón está desactivado. La fuga de D9 era con el botón sin conectar; con el botón verde conectado se comporta normal (6 pulsaciones cortas de 155-200 ms, sin pegarse, medido 2026-11-28). El renacer solo ocurre si se mantiene el verde ≥5 s.
+  - **Botones/apagado/batería (2026-11-28 noche)**: botones conectados y funcionan (azul y verde limpios, sin rebotes). `ALLOW_REBIRTH 1` por pedido de Alessandro (verde 5 s renace). **Azul 3 s = deep sleep** (`goToSleep()`: pantalla off + Q1 off + relojes a XOSC + `xosc_dormant()` con wake por GPIO0 nivel bajo, luego `rp2040.restart()`; serial `z`); probado por Alessandro: apaga y despierta cargando. Batería: el medidor de la XIAO (GPIO29 + GPIO19 alto) es el bueno; el divisor de la PCB (D0/GPIO26, 100k/100k) lee inestable (2.07→1.84 V con batería real a 3.45 V): falta capacitor en el ADC, corregir en la próxima PCB. Batería baja de verdad (3.45 V = 7 %), carga confirmada: +47 mV en 520 s (3.574→3.615 V, 17→22 %). `cargando` del firmware solo indica USB conectado, no es detección real. Serial `B` imprime ADC crudo de ambos divisores. Monitor de 9 min: 60 fps mediana (mín 43), sin reinicios ni renacimientos.
+  - Trampa RP2350: pruebas de pull-down en entrada no son confiables (errata E9); medir tiempos de subida/bajada al soltar la línea. Cuidado al subir sketches de diagnóstico a la placa: sobrescriben V38 (respaldo en `respaldos/v38_intro_kiro/`).
+- 2026-11-18: **Sesión tearing (sin resolver)**. Investigación: no hay cura de software documentada para panel SPI sin TE ni MISO (`45h` scanline necesita MISO; `E8h` es solo inversión, no frame rate). Hipótesis (sin confirmar): el panel refresca por su cuenta y hay seam cuando el barrido está dentro de las filas que reescribimos; el desfase de relojes hace que aparezca "de a ratos"; a 41.7 MHz el envío es más lento que el barrido, a 62.5 MHz más rápido. Se añadieron pruebas por serial (en el firmware subido a la placa, V38 + esto): `L` = bucle de la ruleta acelerada del nacimiento (x .48-.93, `birthLoop` en EyesCore.h), `F` = mandar siempre 240 filas (`fullAlways`), `f` = SPI 25/31/42/62 MHz. Estado: SPI 62.5 MHz probado en la placa, **Alessandro aún no reportó si se ve menos rasgado**. Siguiente: comparar A (62.5 MHz diff) / B (62.5 + `F`) / C (41.7); si no basta: modo de prueba para sincronizar el periodo de cuadro con el barrido, frenar velocidad lateral en la ruleta, o pantalla con TE (cambio de hardware). Render de la ruleta 12-14 ms de 16.7 (justo).
 - 2026-11-17: Kiro en el portafolio (alesso-24.github.io/portfolio/project/kiro/: banner Próximamente en portada, ojos en vivo con el motor real, estudio incrustado) + `estudio/kiro_embed.html`.
 - 2026-11-17: repo + documentacion por capitulos (README, docs/01-10, hardware/) y auditoria de inconsistencias entre notas, Altium y firmware.
 - 2026-11-17: **V38 (cargada en la XIAO, aprobada por Alessandro "asi se queda")**: intro KIRO 6.9 s (colores cambiantes ~3 s, final en partículas al punto) + transición suave: los hilos del nacimiento salen de los bordes (3.4 s, más gruesos y calmados al inicio; `gi`/`cf` en `drawBirth`). 52-60 fps (caída puntual 43). Respaldo `respaldos/v38_intro_kiro/`. La placa quedó con una criatura de prueba (`n`, no guardada): al reiniciar vuelve la guardada.

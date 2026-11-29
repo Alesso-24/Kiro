@@ -14,7 +14,7 @@ pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:1
 blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
 em{color:#b9b3a6}
 .pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
-</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>10. Pendientes y bitácora</h1>
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>10. Pendientes y bitácora</h1>
 <h2>Lista de pendientes (en orden)</h2>
 <h3>Antes de ensamblar</h3>
 <ul>
@@ -24,31 +24,38 @@ em{color:#b9b3a6}
 </ul>
 <h3>Ensamble (<a href="06-ensamble.html">capítulo 6</a>)</h3>
 <ul>
-<li>[ ] SMT 0402 → Q1 → LIS3DHTR (LGA-16, aire caliente + flux) → XIAO → conectores.</li>
-<li>[ ] Verificar I2C del LIS3DH (dirección 0x18) y continuidad con multímetro.</li>
+<li>[x] SMT 0402 → Q1 → LIS3DHTR → XIAO → conectores (hecho a mano, 2026-11).</li>
+<li>[ ] <strong>LIS3DH sin funcionar</strong>: fugas a GND en SDA/SCL/INT2 (y D3). Limpiar con alcohol isopropílico + cepillo, remedir (<a href="12-bringup-mediciones.html">capítulo 12</a>); si persiste, retrabajo con aire caliente o módulo externo.</li>
+<li>[ ] Verificar I2C del LIS3DH (dirección 0x18, <code>WHO_AM_I</code> = 0x33).</li>
 </ul>
 <h3>Firmware de producción</h3>
 <ul>
-<li>[ ] Adaptar el pinout (<a href="07-firmware.html">tabla en 07</a>): DC → D2, sin RST, <code>DISP_PWR</code> en D3 (GPIO5), botón verde → D9 (GPIO4), <code>LIS_INT2</code> en D7, <code>VBAT_ADC</code> en D0.</li>
-<li>[ ] Inicializar Q1 (GPIO en LOW al arrancar el display) y reset por software del GC9A01.</li>
-<li>[ ] <strong>REQ-1</strong> auto-sueño por quietud (10–20 min) + modo DORMANT + despertar por <code>LIS_INT2</code> → CURIOSO.</li>
+<li>[x] Adaptar el pinout (<a href="07-firmware.html">tabla en 07</a>): <code>KIRO_PCB 1</code> en <code>Kiro_Eyes.ino</code> (DC → D2, sin RST, <code>DISP_PWR</code> en D3, botón verde → D9). Falta usar <code>LIS_INT2</code> (D7).</li>
+<li>[x] Inicializar Q1 (GPIO en LOW al arrancar el display) y reset por software del GC9A01 (corte de energía + <code>begin()</code>).</li>
+<li>[x] Apagado manual: azul 3 s = deep sleep (DORMANT) con despertar por botón azul. Probado 2026-11-28.</li>
+<li>[ ] <strong>REQ-1</strong> auto-sueño por quietud (10–20 min) + despertar por <code>LIS_INT2</code> → CURIOSO (necesita el LIS3DH funcionando).</li>
 <li>[ ] <strong>REQ-2</strong> RTC interno, ciclos día/noche, hora preservada en dormant (medir consumo real, ver #12).</li>
 <li>[ ] <strong>REQ-3</strong> temperatura con <code>OUT_TEMP</code> + expresiones COLD/HOT (calibrar con la carcasa PLA cerrada).</li>
 <li>[ ] <strong>REQ-4</strong> vibraciones/música con el acelerómetro → HYPE / baile.</li>
-<li>[ ] Confirmar en pantalla real: sin parpadeo, sin tearing, colores correctos, intro y transición fluidas.</li>
-<li>[ ] Lectura de batería real (reemplazar la simulada) y aviso &lt;3.5 V / apagado &lt;3.0 V.</li>
+<li>[ ] Confirmar en pantalla real: sin parpadeo, sin tearing, colores correctos, intro y transición fluidas (la pantalla funciona a 60 fps; falta revisión visual completa).</li>
+<li>[x] Lectura de batería real con el medidor de la XIAO (GPIO29). Falta aviso &lt;3.5 V / apagado &lt;3.0 V.</li>
+<li>[ ] Medir el consumo real en deep sleep (batería sola, multímetro en serie).</li>
 </ul>
 <h3>Diseño / v2</h3>
 <ul>
 <li>[ ] Ground pour en la v2.</li>
 <li>[ ] Micrófono MEMS (ICS-43434 / MP34DT01) para detección real de ritmo.</li>
 <li>[ ] Cortar el divisor de batería con un MOSFET para bajar el consumo en dormant.</li>
+<li>[ ] Capacitor (~100 nF) en <code>VBAT_DIV</code> (D0): con 100k/100k la lectura del ADC es inestable (ver <a href="12-bringup-mediciones.html">capítulo 12</a>).</li>
+<li>[ ] Revisar la caída de tensión de Q1 (BSS84) con la pantalla brillante; considerar un MOSFET de menor Rds(on).</li>
+<li>[ ] Revisar el footprint/proceso del LGA del LIS3DH (difícil de soldar sin aire caliente) o usar un módulo.</li>
 <li>[ ] En la próxima revisión de la PCB: serigrafía «Kiro» en lugar de «Alux» (la placa actual se conserva como <strong>Kiro v1</strong>).</li>
 <li>[ ] Calificar las 50 criaturas base (<code>estudio/calificar_50.html</code>) para afinar el generador.</li>
 </ul>
 <h3>Carcasa</h3>
 <ul>
 <li>[ ] <strong>Diseñar la carcasa</strong> (PLA impreso en 3D). Ver <a href="11-carcasa.html">capítulo 11</a>.</li>
+<li>[ ] Incluir una <strong>ventana transparente</strong> (acrílico o vidrio fino, con cámara de aire) delante de la pantalla: el polarizador del GC9A01 se raya con facilidad (límite típico: lápiz HB).</li>
 <li>[ ] Calibrar el sensor de temperatura <strong>con la carcasa cerrada</strong> (el PLA agrega un offset).</li>
 </ul>
 <h3>Documentación</h3>
@@ -105,6 +112,10 @@ em{color:#b9b3a6}
 <tr>
 <td>2026-11-17</td>
 <td>Se define la nomenclatura: PCB = <strong>Kiro v1</strong> (ordenada como «Alux V1»); <strong>falta la carcasa</strong></td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td><strong>Bring-up de la PCB Kiro v1</strong>: XIAO, pantalla soldada y botones funcionan; deep sleep (azul 3 s) y medidor de batería; carga confirmada. <strong>LIS3DH sin funcionar</strong> (fugas a GND). Se perdió la criatura guardada por un renacer accidental (D9 a GND sin botón). Mediciones en el <a href="12-bringup-mediciones.html">capítulo 12</a></td>
 </tr>
 <tr>
 <td>(según notas)</td>

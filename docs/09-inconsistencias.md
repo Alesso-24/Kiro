@@ -20,6 +20,8 @@ Resultado de comparar tres fuentes: **(A)** las notas de contexto del equipo ("K
 | 12 | 🟠 | Autonomía en dormant | El estimado de 3–4 meses ignora el divisor de batería |
 | 13 | 🟡 | Temperatura del LIS3DH | Es relativa; la precisión "±2 °C" necesita calibración |
 | 14 | 🟡 | DRC | Cifras coinciden con `PCB1`; no con la placa de práctica |
+| 15 | 🟠 | Divisor de batería (D0) | Con 100k/100k y sin capacitor, el ADC lee inestable y bajo (medido 2026-11-28) |
+| 16 | 🔴 | LIS3DH sin funcionar | Fugas a GND en SDA, SCL, INT2 (y D3) tras soldar a mano; ver [capítulo 12](12-bringup-mediciones.md) |
 
 ---
 
@@ -121,3 +123,15 @@ El sensor de temperatura del LIS3DH entrega una lectura **relativa** de 8 bits (
 - Valores del esquemático: R1/R2 = 4.7 kΩ, R3/R4/R5 = 100 kΩ, C1/C2/C3/C5 = 100 nF, C4 = 10 µF.
 - 46/46 conexiones ruteadas; 3 taladros NPTH de 2.2 mm (M2); acabado/espesor/color según las notas.
 - Pines del firmware de producción de las notas (excepto D3 y los botones) coinciden con los alias del core.
+
+---
+
+## 15. 🟠 Divisor de batería en D0 lee inestable
+- **Medido (2026-11-28):** con la batería a 3.45 V (medidor de la XIAO, GPIO29), D0/GPIO26 daba 2.07 V y luego 1.84 V (×2) y cambiaba solo.
+- **Causa probable:** 100 kΩ + 100 kΩ presenta ~50 kΩ de impedancia al ADC del RP2350, que necesita una fuente de baja impedancia o un capacitor en el pin.
+- **Acción:** v2 con capacitor (~100 nF) en `VBAT_DIV` o resistencias menores. Mientras tanto el firmware usa el medidor interno de la XIAO. Ver [capítulo 12](12-bringup-mediciones.md).
+
+## 16. 🔴 LIS3DH: fugas a GND en SDA, SCL e INT2
+- **Medido (2026-11-28):** SDA ≈ 0.2 kΩ a GND, SCL ≈ 4.5 kΩ, INT2 ≈ 3.4 kΩ, y también DISP_PWR (D3) ≈ 3–4 kΩ. 3V3 llega bien al chip (C5 = 3.3 V). Los pines de control (D1, D2, D6, D8, D9, D10) dan abierto.
+- **Efecto:** el I2C no funciona (SDA en 0.22 V con su pull-up); el escaneo da falsos positivos.
+- **Hipótesis (sin confirmar):** residuo de flux o puente bajo el LGA-16 (0.5 mm, soldado sin aire caliente). **Acción:** limpiar con alcohol isopropílico + cepillo y remedir; si no, retrabajar el chip o usar módulo externo. Detalle en el [capítulo 12](12-bringup-mediciones.md).

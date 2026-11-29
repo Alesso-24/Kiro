@@ -1,0 +1,384 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bring-up y mediciones · Kiro</title><style>
+:root{--bg:#0b0b0d;--panel:#131317;--line:#24242b;--tx:#e8e3d8;--mut:#8f8a80;--ac:#4de3ff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,Segoe UI,sans-serif}
+a{color:var(--ac)}
+nav.top{position:sticky;top:0;z-index:5;background:#0b0b0dee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:10px 22px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+nav.top b{font-size:18px}nav.top a{text-decoration:none;font-size:14px;color:var(--mut)}nav.top a:hover{color:var(--ac)}
+main{max-width:900px;margin:0 auto;padding:26px 22px 80px}
+h1,h2,h3{line-height:1.25}h1{font-size:30px}h2{margin-top:2em;border-bottom:1px solid var(--line);padding-bottom:6px}
+img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}th{background:#17171b}
+code{background:#17171b;padding:1px 6px;border-radius:5px;font-size:.92em}
+pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto}pre code{background:none;padding:0}
+blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
+em{color:#b9b3a6}
+.pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>12. Bring-up de la PCB Kiro v1 y mediciones (2026-11-28)</h1>
+<p>Primer encendido de la <strong>PCB Kiro v1</strong> con la XIAO RP2350 soldada, luego con la pantalla soldada y los botones conectados. Este capítulo reúne <strong>todas las mediciones del día</strong>, lo que significan y lo que queda pendiente. Detalle de la ruta de diagnóstico: cada hallazgo indica con qué se midió (multímetro o firmware).</p>
+<blockquote>
+<p><strong>Multímetro usado:</strong> multímetro de bolsillo tipo XL830L. En el rango <strong>20k</strong> el número en pantalla está en <strong>kΩ</strong> aunque no muestre unidad (<code>0.2</code> = 200 Ω, <code>4.85</code> = 4.85 kΩ). Un <code>1</code> solo a la izquierda es sobrerrango = <strong>abierto</strong>. El modo de continuidad (pitido) solo suena por debajo de unos 30–50 Ω, por eso <strong>no detecta fugas de cientos de ohms o kΩ</strong>.
+En los rangos de resistencia aplica menos de ~0.5 V: no polariza diodos de protección, así que las lecturas son de caminos ohmicos reales.</p>
+</blockquote>
+<h2>1. Estado final del día</h2>
+<table>
+<thead>
+<tr>
+<th>Función</th>
+<th>Estado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XIAO RP2350 (USB, 3V3, reloj, firmware)</td>
+<td>✅ funciona</td>
+</tr>
+<tr>
+<td>Pantalla GC9A01 soldada a J1</td>
+<td>✅ funciona (60 fps); hubo un parpadeo antes de soldarla, causa no confirmada</td>
+</tr>
+<tr>
+<td>Botón azul (D6)</td>
+<td>✅ pulsaciones limpias, sin rebotes</td>
+</tr>
+<tr>
+<td>Botón verde (D9)</td>
+<td>✅ pulsaciones limpias una vez conectado el botón</td>
+</tr>
+<tr>
+<td>Apagado por azul 3 s (deep sleep)</td>
+<td>✅ apaga y despierta (probado por Alessandro, cargando)</td>
+</tr>
+<tr>
+<td>Medidor de batería de la XIAO (GPIO29)</td>
+<td>✅ coherente; la batería está baja y <strong>carga</strong></td>
+</tr>
+<tr>
+<td>Divisor de batería de la PCB (D0 / GPIO26)</td>
+<td>❌ lectura inestable (ver §6)</td>
+</tr>
+<tr>
+<td><strong>Acelerómetro LIS3DH</strong></td>
+<td>❌ <strong>no funciona</strong>: fugas a GND en SDA, SCL e INT2 (ver §3)</td>
+</tr>
+<tr>
+<td>Energía del display (Q1 / D3)</td>
+<td>⚠️ funciona manejándola desde el firmware; red D3 con fuga de unos kΩ</td>
+</tr>
+</tbody>
+</table>
+<h2>2. Pruebas de software con USB conectado</h2>
+<ul>
+<li>La XIAO enumera como <code>COM6</code> (VID <code>2886</code>, PID <code>0058</code>) → el 5 V, el regulador y el RP2350 están sanos; no hay un corto duro.</li>
+<li>Temperatura del chip RP2350 en reposo: <strong>25.7 °C</strong> (sin calentamiento).</li>
+<li>Botones en reposo (sin conectar): BTN1 (D6) = 1, BTN2 (D9) = 1 sin pull-up; ver §5 para D9 con pull-up.</li>
+</ul>
+<h2>3. LIS3DH (U2): fugas a GND</h2>
+<h3>3.1 Qué se vio por software</h3>
+<table>
+<thead>
+<tr>
+<th>Prueba</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Escaneo I2C (<code>Wire1</code>: SDA=GPIO6, SCL=GPIO7)</td>
+<td><strong>Falso positivo</strong>: contestan 0x01…0x7E. Con SDA a tierra todo "da ACK".</td>
+</tr>
+<tr>
+<td><code>WHO_AM_I</code> (reg 0x0F en 0x18 y 0x19)</td>
+<td>Sin respuesta válida (esperado 0x33)</td>
+</tr>
+<tr>
+<td>Recuperación del bus (18 pulsos reales en SCL)</td>
+<td>SDA <strong>sigue en 0</strong> → no es un esclavo atorado</td>
+</tr>
+<tr>
+<td>Lectura con todos los pines en entrada (sin pull)</td>
+<td>D3=0, D4=0, D5=0, D7=0 (las líneas con pull-up a 3V3 deberían leer 1)</td>
+</tr>
+</tbody>
+</table>
+<p>Las pruebas con pull-down interno del RP2350 <strong>no son confiables</strong> (errata RP2350-E9: una entrada con pull-down puede leer alto tras estar alta). Lo que sí sirve: medir el tiempo que tarda la línea en subir o bajar al soltarla.</p>
+<p>Prueba de soltar la línea (sin pull interno, µs hasta llegar al nivel opuesto; 9999 = nunca):</p>
+<table>
+<thead>
+<tr>
+<th>Línea</th>
+<th>Suelta desde LOW → sube</th>
+<th>Suelta desde HIGH → baja</th>
+<th>Lectura</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D3 DISP_PWR (GPIO5)</td>
+<td>nunca</td>
+<td><strong>0 µs</strong></td>
+<td>camino a GND</td>
+</tr>
+<tr>
+<td>D4 SDA (GPIO6)</td>
+<td>nunca</td>
+<td><strong>14 µs</strong></td>
+<td>camino a GND</td>
+</tr>
+<tr>
+<td>D5 SCL (GPIO7)</td>
+<td>nunca</td>
+<td><strong>0 µs</strong></td>
+<td>camino a GND</td>
+</tr>
+<tr>
+<td>D7 LIS_INT2 (GPIO1)</td>
+<td>nunca</td>
+<td><strong>0 µs</strong></td>
+<td>camino a GND</td>
+</tr>
+<tr>
+<td>D0, D6, D8</td>
+<td>nunca</td>
+<td>nunca</td>
+<td>flotantes (sin camino)</td>
+</tr>
+<tr>
+<td>D1, D2, D9, D10</td>
+<td>sube rápido</td>
+<td>nunca</td>
+<td>lectura no concluyente (flotantes)</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 Voltajes con el multímetro (USB conectado, firmware con todo en entrada)</h3>
+<table>
+<thead>
+<tr>
+<th>Punto</th>
+<th>Voltaje</th>
+<th>Esperado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pin 3V3 de la XIAO</td>
+<td>3.3 V</td>
+<td>3.3 V ✅</td>
+</tr>
+<tr>
+<td>J1 pin 1 (red 3V3)</td>
+<td>3.26 V</td>
+<td>3.3 V ✅</td>
+</tr>
+<tr>
+<td>R1, R2, R5 (pad de 3V3)</td>
+<td>3.26 V</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>C5 (pad positivo / pad GND)</td>
+<td>3.3 V / 0 V</td>
+<td>✅ → <strong>el 3V3 sí llega a la zona del chip</strong></td>
+</tr>
+<tr>
+<td>Pin D4 / pad de señal de R1 (SDA)</td>
+<td>0.22 V / 0.21 V</td>
+<td>3.3 V ❌</td>
+</tr>
+<tr>
+<td>Pin D5 / pad de señal de R2 (SCL)</td>
+<td>0.98 V / 1.02 V</td>
+<td>3.3 V ❌</td>
+</tr>
+<tr>
+<td>Pin D3 / pad de señal de R5 (gate de Q1)</td>
+<td>1.10–1.25 V / 0.94 V</td>
+<td>3.3 V ❌</td>
+</tr>
+<tr>
+<td>Pin D7 (INT2)</td>
+<td>0.02 V</td>
+<td>bajo normal con INT2 sin disparar</td>
+</tr>
+</tbody>
+</table>
+<p>Los pines y sus pads de resistencia coinciden entre sí: las conexiones están bien y hay <strong>una fuga resistiva a GND en cada red</strong>. Resistencia a GND que explica cada voltaje (pull-up de 4.7 kΩ y 3.26 V): SDA ≈ <strong>340 Ω</strong>, SCL ≈ <strong>2 kΩ</strong>.</p>
+<h3>3.3 Resistencia sin alimentar (rango 20k, en kΩ)</h3>
+<table>
+<thead>
+<tr>
+<th>Medición</th>
+<th>Punta normal</th>
+<th>Punta invertida</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D4 (SDA) a GND</td>
+<td><strong>0.2</strong></td>
+<td>0.18</td>
+</tr>
+<tr>
+<td>D5 (SCL) a GND</td>
+<td>4.85</td>
+<td>4.02</td>
+</tr>
+<tr>
+<td>D3 (DISP_PWR) a GND</td>
+<td>4.45</td>
+<td>2.91</td>
+</tr>
+<tr>
+<td>D7 (INT2) a GND</td>
+<td>3.56</td>
+<td>3.15</td>
+</tr>
+<tr>
+<td>D4 – D5</td>
+<td>5.38</td>
+<td>4.39</td>
+</tr>
+<tr>
+<td>D3 – D4</td>
+<td>2.96</td>
+<td>3.37</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Casi no cambia al invertir: <strong>fuga ohmica</strong>, no diodos.</li>
+<li>Los valores entre pines suman los de cada pin a GND (D4–D5 ≈ 0.2 + 4.5): <strong>cada línea va a GND por su cuenta</strong>; no hay puentes entre ellas.</li>
+<li><strong>Control</strong> (a GND): D6, D8, D9, D10, D1 y D2 → todos <code>1</code> (abierto), sin pitido. Es decir, la fuga está <strong>solo</strong> en D3, D4, D5 y D7.</li>
+</ul>
+<h3>3.4 Diagnóstico y pendientes</h3>
+<ul>
+<li><strong>Hipótesis (sin confirmar):</strong> residuo de flux o puente de soldadura a medias bajo el LGA (SDA pin 6, SCL pin 4 e INT2 pin 9 son vecinos de pines a GND). D3 (gate de Q1) es otra red; su fuga puede ser aparte (cerca de Q1/R5).</li>
+<li><strong>Pendiente (lunes):</strong> limpiar con alcohol isopropílico ≥90 % y cepillo suave el chip U2, los pines de la XIAO y los pads de R1, R2, R5; dejar secar; <strong>repetir</strong> §3.3. Si D4 sigue en ~200 Ω: puente bajo el chip → retrabajo con aire caliente, o módulo LIS3DH externo como contorno.</li>
+<li>Verificar después: escaneo I2C debe mostrar solo 0x18, <code>WHO_AM_I</code> = 0x33.</li>
+</ul>
+<h2>4. Pantalla (J1) y energía (Q1)</h2>
+<ul>
+<li><strong>Orden de J1:</strong> 1 RST/3V3 · 2 CS · 3 DC · 4 MOSI · 5 SCK · 6 GND · 7 VCC_DISP.</li>
+<li><strong>J1 pin 7 contra pin 6 (VCC–GND), sin alimentar:</strong> <strong>7.08 kΩ</strong> → no hay corto (solo C1 y la carga del módulo); seguro conectar la pantalla.</li>
+<li>Sin RST por hardware (RST a 3V3): la reinicialización se hace con <strong>corte de energía por Q1 + <code>tft.begin()</code></strong> (firmware <code>displayReinit</code>). Modo de reconexión en caliente (<code>hotplug</code>, serial <code>H</code>, cada 5 s) pensado para apoyar la pantalla sin soldar; queda <strong>apagado por defecto</strong>.</li>
+<li>La pantalla soldada funciona a ~60 fps. <strong>Parpadeo previo no explicado:</strong> podía ser el contacto sin soldar o los sketches de prueba intercalados. Si reaparece, mida el voltaje en J1 pin 7 con la pantalla en brillo alto: si baja de ~3.0 V, el BSS84 (Q1) cae tensión; prueba rápida: un cable de J1 pin 1 a pin 7.</li>
+<li>Efecto de la fuga de D3: el gate de Q1 queda a ~1.1 V sin manejarlo (Q1 medio encendido). El firmware lo maneja en <strong>LOW</strong> (encendido) y la fuga solo gasta ≈ 0.3 mA.</li>
+</ul>
+<h2>5. Botones</h2>
+<p>Con pull-up interno (<code>INPUT_PULLUP</code>), activos en LOW:</p>
+<table>
+<thead>
+<tr>
+<th>Momento</th>
+<th>BTN1 azul (GPIO0)</th>
+<th>BTN2 verde (GPIO4)</th>
+<th>INT2 (GPIO1)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Botones sin conectar</td>
+<td>1</td>
+<td><strong>0</strong> (fuga a GND)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Botones conectados, reposo</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Pulsaciones registradas (5 ms de muestreo, sin rebotes visibles):
+- <strong>Azul</strong>: 180, 185, 195 ms; luego 155, 130, 185, 140, 185 ms.
+- <strong>Verde</strong>: una pulsación de <strong>4830 ms</strong> (primera prueba, causa no aclarada: pulsación larga o contacto momentáneo); luego 200, 155, 160, 160, 200, 180 ms.</p>
+<p>Conclusión: ambos botones funcionan. La fuga de D9 aparecía solo con el botón desconectado.</p>
+<blockquote>
+<p><strong>Incidente (criatura perdida):</strong> con D9 a GND el firmware vio "verde apretado 5 s", ejecutó el renacer y guardó una criatura nueva (la anterior no estaba anotada). Después, <code>criatura=67</code> pasó a <code>criatura=302</code> en otro renacer. Protección añadida: si el verde está a GND al encender no cuenta hasta soltarlo; <code>ALLOW_REBIRTH</code> activa/desactiva el renacer por botón (hoy <strong>1</strong>).</p>
+</blockquote>
+<h2>6. Batería</h2>
+<table>
+<thead>
+<tr>
+<th>Medición</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>V</code> (medidor de la XIAO, GPIO29 con GPIO19 alto)</td>
+<td>3.286 V (0 %) → luego 3.467 → 3.478 V (7 %)</td>
+</tr>
+<tr>
+<td><code>B</code>: XIAO GPIO29 (×2, raw 2139 / 2144)</td>
+<td><strong>3.448 / 3.457 V</strong></td>
+</tr>
+<tr>
+<td><code>B</code>: PCB GPIO26 / D0 (R3/R4 100k/100k, ×2)</td>
+<td><strong>2.065 → 1.844 V</strong> (cambia solo, no coincide con 3.45 V)</td>
+</tr>
+<tr>
+<td>ADC D0 con la batería sin conectar</td>
+<td>raw 2556 → 2.06 V (flotante)</td>
+</tr>
+<tr>
+<td>Monitor de 9 min (cada 30 s)</td>
+<td><strong>3.574 V (17 %) → 3.615 V (22 %)</strong>, +47 mV en 520 s</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>El medidor de la XIAO es coherente: 3.45 V es una LiPo <strong>casi vacía</strong>, no un fallo; y la <strong>tensión sube</strong>: <strong>está cargando</strong> (mirar también el LED rojo CHG de la XIAO).</li>
+<li>El <code>cargando</code> del firmware solo indica USB conectado o tendencia al alza; no es detección real del chip cargador.</li>
+<li><strong>Divisor de la PCB (D0):</strong> lee inestable y bajo. Causa probable: 100 kΩ en serie con la impedancia de entrada del ADC del RP2350, sin capacitor en el pin. Corrección para la v2: capacitor (≈100 nF) en <code>VBAT_DIV</code> o divisor de menor impedancia. Por ahora se usa el medidor interno de la XIAO.</li>
+</ul>
+<h2>7. Rendimiento y apagado</h2>
+<ul>
+<li>Monitor de 9 min: <strong>60 fps de mediana</strong>, mínimo 43, render máximo 25.6 ms (una vez); <strong>0 reinicios, 0 renacimientos</strong>, 0 caídas del USB (el único corte fue una desconexión manual).</li>
+<li><strong>Deep sleep</strong> (azul 3 s): pantalla off (<code>DISPOFF</code>+<code>SLPIN</code>), Q1 off, líneas del display a LOW, divisor de batería off (GPIO19), relojes al cristal, PLLs y ROSC apagados, <code>xosc_dormant()</code> con despertar por GPIO0 en nivel bajo, y reinicio limpio al despertar (la criatura se conserva). <strong>Probado por Alessandro</strong>: apaga y despierta mientras carga. La carga la hace el cargador de la XIAO, independiente del RP2350.</li>
+<li><strong>No medido todavía:</strong> corriente real en sueño (se necesita la batería sola y el multímetro en serie).</li>
+</ul>
+<h2>8. Pendiente de medir o documentar</h2>
+<ul>
+<li>[ ] Repetir §3.3 después de limpiar con alcohol (lunes) y confirmar I2C 0x18 / <code>WHO_AM_I</code> 0x33.</li>
+<li>[ ] Consumo en deep sleep con la batería sola (multímetro en serie en mA/µA).</li>
+<li>[ ] Voltaje de J1 pin 7 con la pantalla en blanco (caída en Q1).</li>
+<li>[ ] Corriente de carga y tiempo de carga completo (LED CHG).</li>
+<li>[ ] Origen del parpadeo de la pantalla antes de soldarla.</li>
+<li>[ ] Capacitor en <code>VBAT_DIV</code> (probar con uno externo en D0).</li>
+<li>[ ] Fotos reales de la PCB ensamblada, la pantalla soldada y las pruebas con multímetro.</li>
+<li>[ ] Ventana protectora para la pantalla (el polarizador se raya con facilidad; diseñar en <a href="11-carcasa.html">la carcasa</a>).</li>
+</ul>
+<h2>9. Herramientas usadas</h2>
+<table>
+<thead>
+<tr>
+<th>Archivo</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>firmware/Kiro_Bringup/</code></td>
+<td>Diagnóstico completo (líneas, escaneo I2C, WHO_AM_I, ADC, temperatura, stream del acelerómetro)</td>
+</tr>
+<tr>
+<td><code>firmware/Kiro_Diag_Lineas/</code></td>
+<td>Mide el tiempo de subida/bajada de cada línea al soltarla + recuperación de SDA</td>
+</tr>
+<tr>
+<td><code>firmware/Kiro_Diag_Botones/</code></td>
+<td>Reporta cada cambio de los botones con su hora</td>
+</tr>
+<tr>
+<td><code>herramientas/serial/monitor_bateria.py</code></td>
+<td>Monitor de 9 min: batería, fps, reinicios, renacimientos (reconecta si cae el puerto)</td>
+</tr>
+<tr>
+<td>Serial <code>B</code> / <code>V</code> del firmware</td>
+<td>ADC crudo de ambos divisores y estado de batería</td>
+</tr>
+</tbody>
+</table><div class="pager"><span>← <a href="11-carcasa.html">Carcasa</a></span><span></span></div></main></html>

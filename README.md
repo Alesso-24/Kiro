@@ -106,6 +106,7 @@ Los archivos reales de Altium (copia del proyecto), Gerbers y BOM están en [`ha
 | 9 | [**Inconsistencias**](docs/09-inconsistencias.md) | Lo que no cuadra entre notas, archivos de Altium y firmware |
 | 10 | [Pendientes y bitácora](docs/10-pendientes.md) | Qué falta y qué se hizo cuándo |
 | 11 | [Carcasa](docs/11-carcasa.md) | Diseño de la carcasa (**pendiente**): datos mecánicos y requisitos |
+| 12 | [Bring-up y mediciones](docs/12-bringup-mediciones.md) | Primer encendido de la PCB Kiro v1: todas las mediciones del 2026-11-28 y qué falla (LIS3DH) |
 
 ## Estructura del repositorio
 
@@ -131,7 +132,8 @@ Kiro/
 - Animaciones y firmware probados en la XIAO + pantalla real (protoboard).
 - **Kiro v1** (la PCB): diseñada, ruteada (46/46 conexiones) y enviada a fabricar; componentes SMD pedidos a LCSC (según las notas del equipo).
 - **Falta el diseño de la carcasa** ([capítulo 11](docs/11-carcasa.md)).
-- Siguiente: ensamblar la PCB, adaptar el firmware al pinout de producción y agregar sueño por movimiento, RTC, temperatura y vibraciones. Ver [pendientes](docs/10-pendientes.md) y las [inconsistencias detectadas](docs/09-inconsistencias.md) antes de ensamblar.
+- **2026-11-28:** PCB ensamblada y encendida: XIAO, pantalla, botones, deep sleep y medidor de batería funcionan; **el acelerómetro LIS3DH no** (fugas a GND en SDA/SCL/INT2, ver [capítulo 12](docs/12-bringup-mediciones.md)).
+- Siguiente: limpiar y repasar el LIS3DH, y agregar sueño por movimiento, RTC, temperatura y vibraciones. Ver [pendientes](docs/10-pendientes.md) y las [inconsistencias detectadas](docs/09-inconsistencias.md) antes de ensamblar.
 
 ## Créditos e inspiración
 

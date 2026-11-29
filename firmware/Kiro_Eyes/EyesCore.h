@@ -350,15 +350,16 @@ Part parts[NPARTS];
 static void addPart(const Part& q) { for (int i = 0; i < NPARTS; i++) if (!parts[i].on) { parts[i] = q; parts[i].on = true; return; } }
 
 float St = 0, gx_t = 0, gy_t = 0, pop = 1, popv = 0, Vcharge = 0.15f, energy = 80, simT = 0;
-float lastActivityS = 0;
+float lastActivityS = 0, nextSpontG = 25, sleepT0G = -1;   // nextSpontG: siguiente emocion espontanea; sleepT0G: cuando empezo a dormir
 uint32_t gNow = 0;
 int8_t birthVar = -1;
 const float INTRO_DUR = 6.9f;   // duracion de la intro KIRO (s)
+bool birthLoop = false;   // PRUEBA (serial L): repite en bucle el tramo acelerado de la ruleta del nacimiento para estudiar el rasgado
 float introT = -1;   // >=0: suena la intro del logo KIRO (antes del nacimiento); -1 = apagada
-bool birthSkip = false, simBatt = true;
+bool birthSkip = false, simBatt = true, charging = false;   // charging: lo pone el .ino (cargador conectado)
 uint32_t birthPick = 0;
 int curX = X_AWAKE;
-struct Fx { float b, sc, fl, w, sz, sl, u, ex, fbn, pn, sleepPlan; uint8_t look; bool blinkOK, slowB, flash, fb, pieceHeart; int meter; int part; float bx, by; float sideX; uint8_t pso; bool hasPso; bool usb; int usbStage; float usbT; float holdPet; uint32_t petGen; int puffGen; int beatGen; bool wasSleepy; } E;
+struct Fx { float b, sc, fl, w, sz, sl, u, ex, fbn, pn, sleepPlan; uint8_t look; bool bolt, blinkOK, slowB, flash, fb, pieceHeart; int meter; int part; float bx, by; float sideX; uint8_t pso; bool hasPso; bool usb; int usbStage; float usbT; float holdPet; uint32_t petGen; int puffGen; int beatGen; bool wasSleepy; } E;
 C3 fbBg, fbEye, fbPup;
 float bsat = -1;   // >=0 durante la ruleta del nacimiento: de blanco a color
 
@@ -428,7 +429,7 @@ void setExprImpl(int id, bool silent) {
   if (birthVar >= 0 && id != X_BIRTH) { birthVar = -1; cr.c1 = B.fc1; cr.c2 = B.fc2; cr.two = B.ftwo; cr.pd = B.fpd; }
   bsat = -1; E.bx = E.by = 0; E.hasPso = false;
   tgDefault(); Tcol = {255, 255, 255};
-  E.fb = false; E.fbn = St + 2.4f; E.look = L_NORMAL; E.part = 0; E.blinkOK = true; E.slowB = false; E.flash = false; E.meter = 0; E.sideX = (frand() > 0 ? 1 : -1) * 14.0f;
+  E.fb = false; E.fbn = St + 2.4f; E.look = L_NORMAL; E.part = 0; E.blinkOK = true; E.slowB = false; E.flash = false; E.bolt = false; E.meter = 0; E.sideX = (frand() > 0 ? 1 : -1) * 14.0f;
   E.puffGen++; E.beatGen++;
   int pL = PO_REST, pR = PO_REST; bool pPose = true;
   switch (id) {
@@ -483,6 +484,7 @@ static void startBirth() {
   B.cRx = 34; B.cRy = 55; B.cGap = 38; B.cOffX = B.cOffY = 0; B.cBump = 1; B.cSat = 0; B.cSf = 0; B.cDone = false; B.cPA = PO_BANDERA; B.cPB = PO_PICO; B.cCol = {250, 226, 216};
   B.nextSwap = 900; B.lastSwap = -1e6f; B.swapDur = 600; B.streak = 0; B.stage = 0; B.dt = .016f; B.cs = 0; B.lm = 0; B.restored = false; B.looked = false; B.planN = 0; B.pi = 0;
   bsat = 0; E.hasPso = false; setPose(0, PO_REST); setPose(1, PO_REST);
+  if (birthLoop) B.t0 -= (PRE_MS + .45f * RU_T1) / 1000.0f;   // modo bucle: entra directo a la ruleta
 }
 static float speedNorm(float iv) { return clampf(logf(650.0f / iv) / logf(650.0f / 33.0f), 0, 1); }
 static void birthStep(float dt) {
@@ -490,6 +492,7 @@ static void birthStep(float dt) {
   if (ms >= BDUR) { birthVar = -1; cr.c1 = B.fc1; cr.c2 = B.fc2; cr.two = B.ftwo; cr.pd = B.fpd; bsat = -1; E.bx = E.by = 0; E.hasPso = false; Tt[K_PUP] = 1; setExpr(X_AWAKE, true); return; }
   if (ms < PRE_MS) { E.bx = E.by = 0; return; }
   float r = ms - PRE_MS;
+  if (birthLoop && r > RU_T1 * .93f) { float d = RU_T1 * .45f; B.t0 += d / 1000.0f; B.nextSwap -= d; B.lastSwap -= d; r -= d; }   // bucle: vuelve de x=.93 a x=.48
   if (r < RU_T1) {
     float x = r / RU_T1;
     Tt[K_PUP] = 1 - .7f * (1 - sstepf(4500, 9000, r)); bsat = powf(x, .5f);
@@ -690,24 +693,33 @@ static void stepEngine(float dt) {
   bool idleX = curX == X_AWAKE;
   if (birthVar < 0) {
     if (E.meter == 1) { Vcharge = fminf(1, Vcharge + dt * .075f); }
-    float dur = XDUR[curX];
+    if (curX != X_SLEEP && curX != X_DIMSLEEP) sleepT0G = -1;
+    float dur = XDUR[curX]; if (E.bolt) dur = 6.5f;   // ojos de rayo al enchufar: un rato
     if (curX == X_CHARGING) { if (Vcharge >= 1 && t - E.ex > 14) setExpr(X_HAPPY); }
     else if (curX == X_ELECTRIC && E.usb) { if (t - E.ex > 1.9f) setExpr(X_CHARGING); }
     else if (E.usb && curX == X_AWAKE) { setExpr(X_ELECTRIC); }
-    else if (curX == X_SLEEP || curX == X_DIMSLEEP) { /* duerme hasta que algo lo despierte */ }
+    else if (curX == X_SLEEP || curX == X_DIMSLEEP) {
+      // duerme un rato (1-3 min segun su personalidad) y despierta solo con un bostezo; despues anda activo
+      if (sleepT0G < 0) sleepT0G = t;
+      if (t - sleepT0G > 60 + cr.sleepy * 120) { sleepT0G = -1; lastActivityS = t; E.sleepPlan = t + 300; E.wasSleepy = false; nextSpontG = t + 6; setExpr(X_YAWN); }
+    }
     else if (!idleX && E.holdPet <= 0 && t - E.ex > dur) {
       if (curX == X_YAWN && E.wasSleepy) { E.wasSleepy = false; setExpr(X_SLEEP); } else { if (curX == X_HAPPY && E.usb) E.usb = false; setExpr(X_AWAKE); }
     }
     if (E.holdPet > 0 && curX == X_LOVE) { /* mientras acaricia se queda en amor */ }
     else if (E.holdPet > 0) E.holdPet = 0;
     if (idleX) {
-      if (t > E.sleepPlan && t - lastActivityS > 100) { E.wasSleepy = true; setExpr(X_YAWN); }
+      if (t > E.sleepPlan && t - lastActivityS > 240 + (1 - cr.sleepy) * 360) { E.wasSleepy = true; setExpr(X_YAWN); }   // se duerme tras 4-10 min sin tocarlo
       else if (t > E.fl + 0) {}
-      static float nextSpont = 25;
-      if (t > nextSpont) {
-        nextSpont = t + 24 + frand01() * 22 - cr.energy * 4;
-        float r = frand01(); int pick = r < .13f ? X_CURIOUS : r < .26f ? X_HAPPY : r < .36f ? X_SMUG : r < .46f ? X_WINK : r < .55f ? X_HYPE : r < .63f ? X_SURPRISE : r < .70f ? X_ANXIOUS : r < .78f ? X_DIZZY : r < .86f ? X_LOVE : r < .93f ? X_PANT : X_YAWN;
-        if (t - lastActivityS > 35 && frand01() < .4f) pick = X_YAWN;
+      if (t > nextSpontG) {
+        nextSpontG = t + 18 + frand01() * 20 - cr.energy * 4;
+        // emocion espontanea elegida segun su personalidad (curioso, energia, timidez, sueno, mal humor)
+        float w[11] = {.5f + 2.2f * cr.curious, .5f + .9f * cr.energy, .15f + 1.6f * (cr.energy - .5f), .25f + 1.2f * cr.grumpy, .35f, .2f + 1.2f * cr.shy, .1f + 1.4f * cr.shy, .2f, .3f + .8f * (1 - cr.grumpy), .3f, (t - lastActivityS > 60) ? .6f * cr.sleepy : .05f * cr.sleepy};
+        static const uint8_t PK[11] = {X_CURIOUS, X_HAPPY, X_HYPE, X_SMUG, X_WINK, X_SURPRISE, X_ANXIOUS, X_DIZZY, X_LOVE, X_PANT, X_YAWN};
+        if (cr.grumpy > .6f) w[3] += .8f;
+        float tot = 0; for (int i = 0; i < 11; i++) tot += fmaxf(0.0f, w[i]);
+        float r = frand01() * tot; int pick = X_CURIOUS;
+        for (int i = 0; i < 11; i++) { r -= fmaxf(0.0f, w[i]); if (r <= 0) { pick = PK[i]; break; } }
         if (pick == X_YAWN) E.wasSleepy = false;
         setExpr(pick);
       }
@@ -878,7 +890,18 @@ static void renderStudio() {
     if (Vv[K_LID] > .01f) { float top = -e.p[1] * k * f * 1.4f, bot = e.p[1] * k * f * 1.2f; D.lid = true; D.lidY = top + (bot - top) * Vv[K_LID]; D.lidK = Vv[K_SLANT] * 20 * lo / 90.0f; }
     if (Vv[K_CHEEK] > .02f) { D.cheek = true; D.chCy = H_ * (1.6f - Vv[K_CHEEK]); D.chRx = e.p[0] * k * 1.6f; D.chRy = H_ * 1.05f; }
     if (E.meter) { D.meter = true; D.mTop = -e.p[1] * k * f * 1.3f; D.mBot = e.p[1] * k * f * 1.1f; D.mLv = lv; D.mT = t; D.cDark = c565(mix3(col, {0, 0, 0}, .8f)); D.hasPup = false; if (E.meter == 1) { D.cEye = c565(mix3(col, {0, 0, 0}, 0)); } }
+    if (E.bolt) D.hasPup = false;   // la pupila normal se reemplaza por un rayo
     renderEye(D);
+    if (E.bolt) {   // pupila en forma de rayo (al enchufar el cargador); el ojo conserva su forma
+      float u = clampf((t - E.ex) / 0.3f, 0, 1), gs = u < 1 ? 1.0f + 0.25f * sinf(u * 3.14159f) : 1.0f;
+      float bh = fminf(fmaxf(prx, pry) * 2.0f * 1.5f * e.sz, e.p[1] * k * f * 1.7f);
+      float ax, ay; toScreen(cx, cy, rot, flip, pxl, pyl, ax, ay);
+      boltAA(ax, ay, fmaxf(0.0f, bh) / 52.0f * u * gs, c565(pc));
+    }
+    if (charging && E.meter == 2) {   // ver bateria con el cargador puesto: rayito en cada ojo
+      float bl = 0.55f + 0.45f * (0.5f - 0.5f * cosf(6.2832f * fmodf(t, 1.1f) / 1.1f));
+      setAlpha(bl); boltAA(cx, cy, fminf(e.p[0] * k, e.p[1] * k * f) / 25.0f * 0.7f, c565(mix3(col, {0, 0, 0}, .8f))); setAlpha(1);
+    }
     if (Vv[K_ARC] > .9f && Vv[K_SCR] > .5f) {                       // arrugas del bostezo
       float wq = fminf(e.p[0] * k * 1.22f, cr.gap / 2 * .84f - 3); uint16_t cc = c565(col);
       for (int q = -1; q <= 1; q++) { float x0 = lo * (wq + 4), y0 = 2 + Vv[K_CI] * lo * wq * .5f + q * 5, ax, ay, bx, by; toScreen(cx, cy, rot, flip, x0, y0, ax, ay); toScreen(cx, cy, rot, flip, x0 + lo * 9, y0 + q * 5 + 3, bx, by); lineAA(ax, ay, bx, by, 2.8f, cc); }
@@ -913,6 +936,10 @@ void evTheme(uint32_t now) { (void)now; if (busy()) return; fresh(false); setPos
 void evPoke(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_CURIOUS); }
 void evWink() { if (busy()) return; lastActivityS = St; setExpr(X_WINK); }
 void evPlay(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_HYPE); }
+// cargador recien conectado: UNA reaccion (ojos electricos) y vuelve solo a despierto
+void evPlug(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; E.usb = false; setExpr(X_ELECTRIC); E.bolt = true; }
+// cargador recien desconectado: UNA reaccion (sorprendido) y vuelve solo a despierto
+void evUnplug(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; E.usb = false; setExpr(X_SURPRISE); }
 void evUsb(uint32_t now, bool on) { (void)now; if (busy()) return; lastActivityS = St; E.usb = on; if (on) setExpr(X_ELECTRIC); else if (curX == X_CHARGING || curX == X_ELECTRIC) setExpr(X_AWAKE); }
 void evLoud(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_ANXIOUS); }
 void evShake(uint32_t now, bool strong) { (void)now; if (busy()) return; lastActivityS = St; setExpr(strong ? X_ANGRY : X_DIZZY); }
