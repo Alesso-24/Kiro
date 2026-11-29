@@ -19,6 +19,28 @@ Primer encendido de la **PCB Kiro v1** con la XIAO RP2350 soldada, luego con la 
 | **Acelerómetro LIS3DH** | ❌ **no funciona**: fugas a GND en SDA, SCL e INT2 (ver §3) |
 | Energía del display (Q1 / D3) | ⚠️ funciona manejándola desde el firmware; red D3 con fuga de unos kΩ |
 
+## Fotos del día
+
+![La placa ensamblada vista de arriba](img/kiro-placa-frente.webp)
+*La placa ensamblada, antes de soldar la pantalla: XIAO RP2350, tres conectores JST (botón 1, botón 2 y batería), Q1 y el acelerómetro a la derecha de la XIAO. El header de 7 pines de arriba espera la pantalla.*
+
+![El reverso de la placa](img/kiro-placa-reverso.webp)
+*El reverso, con las soldaduras hechas a mano. Cerca de los pines de la XIAO se ven manchas de residuo, probablemente flux (relevante para las fugas del LIS3DH, sección 3).*
+
+![Pila y botones por atrás](img/kiro-pila-y-botones.webp)
+*Por atrás: la pila LiPo pegada a la placa y los botones azul y verde a los lados.*
+
+![Vista de perfil](img/kiro-perfil.webp)
+*De perfil: pantalla, PCB y batería forman un sándwich delgado.*
+
+![Kiro con ojos amarillos](img/kiro-ojos-amarillos.webp)
+*Kiro funcionando en su placa: una criatura recién nacida.*
+
+![Intro del logo KIRO](img/kiro-intro-colores.webp)
+*La intro del logo KIRO en la pantalla real: las letras cambian de color.*
+
+Los videos (intro y nacimiento completos, expresiones, soldadura, sin audio) están en la [página del proyecto en el portafolio](https://alesso-24.github.io/portfolio/docs/produccion-electronica/practicas/proyecto-kiro/#bringup).
+
 ## 2. Pruebas de software con USB conectado
 
 - La XIAO enumera como `COM6` (VID `2886`, PID `0058`) → el 5 V, el regulador y el RP2350 están sanos; no hay un corto duro.
@@ -134,7 +156,7 @@ Conclusión: ambos botones funcionan. La fuga de D9 aparecía solo con el botón
 - [ ] Corriente de carga y tiempo de carga completo (LED CHG).
 - [ ] Origen del parpadeo de la pantalla antes de soldarla.
 - [ ] Capacitor en `VBAT_DIV` (probar con uno externo en D0).
-- [ ] Fotos reales de la PCB ensamblada, la pantalla soldada y las pruebas con multímetro.
+- [x] Fotos reales de la PCB ensamblada y la pantalla soldada (sección «Fotos del día»). Faltan fotos de las pruebas con multímetro.
 - [ ] Ventana protectora para la pantalla (el polarizador se raya con facilidad; diseñar en [la carcasa](11-carcasa.md)).
 
 ## 9. Herramientas usadas
