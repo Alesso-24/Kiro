@@ -24,9 +24,13 @@
 #include "hardware/structs/rosc.h"
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
+#include "hardware/powman.h"
+#include "hardware/structs/powman.h"
 #include <math.h>
 #include <EEPROM.h>
 #include <tusb.h>
+#include "Clock.h"
+#include "PowerPolicy.h"
 
 // KIRO_PCB = 1: pinout de la PCB Kiro v1 (D2=DC, sin RST, DISP_PWR=D3, boton verde=D9). 0 = protoboard original.
 #define KIRO_PCB 1
@@ -129,7 +133,6 @@ bool comboDone = false;
 // ---------- Criatura guardada (PROVISIONAL): la semilla se guarda en flash; al encender NO vuelve a nacer; verde 5 s = renacer y guardar la nueva ----------
 const uint32_t SEED_MAGIC = 0xA110C0DFu;
 bool loadSeed(uint32_t* seed) {
-  EEPROM.begin(16);
   uint32_t magic = 0; EEPROM.get(0, magic);
   if (magic != SEED_MAGIC) return false;
   EEPROM.get(4, *seed);
@@ -145,34 +148,131 @@ void doRebirth(uint32_t now) {                  // boton verde 5 s: criatura nue
 }
 bool greenRebirthDone = false;
 
-// ---------- Apagado (deep sleep): azul mantenido 3 s. Pantalla y energia off, el RP2350 entra en modo DORMANT (oscilador
-// detenido, ~microamperios) y despierta con el boton azul (nivel bajo en GPIO0). Al despertar se reinicia limpio: la criatura
-// guardada se conserva (no nace de nuevo). Serial 'z' = apagar ahora (prueba). ----------
+// ---------- Reloj (POWMAN + Clock.h), ciclos de sueno y reposo profundo CON EL RELOJ CONTANDO ----------
+// Medido en la placa (docs/ingenieria/02-pruebas-en-placa.md): el temporizador POWMAN sigue contando en el "power-state sleep"
+// (nucleo y SRAM apagados), la alarma despierta a +N s exactos y scratch[0..5] y la flash quedan intactos. El despertar es un
+// ARRANQUE EN FRIO: setup() lo detecta con scratch[0] y reconstruye criatura, reloj y ciclo sin encender la pantalla.
+// El dormant anterior (xosc_dormant) paraba el reloj y se descarta.
+#define KS_MAGIC 0x4B53u               // 'KS': marca (16 bits altos de scratch[0]) de que el chip esta o estuvo en reposo profundo
+enum { KSF_TEST = 1, KSF_MANUAL = 2, KSF_LOWBAT = 4, KSF_NIGHT = 8 };   // motivo del reposo (4 bits)
+static uint64_t clkRaw() { return powman_timer_get_ms(); }
+static bool clkRead(size_t o, uint8_t* b, size_t n) { for (size_t i = 0; i < n; i++) b[i] = EEPROM.read(o + i); return true; }
+static bool clkWrite(size_t o, const uint8_t* b, size_t n) { for (size_t i = 0; i < n; i++) EEPROM.write(o + i, b[i]); return true; }
+static bool clkCommit() { return EEPROM.commit(); }
+kclock::Clock gClock;
+kclock::BootKind gBootKind = kclock::BOOT_NUEVO;
+pp::Policy gPol;
+bool allowSleepWithUsb = false;   // serial W1: probar el reposo profundo con USB conectado (solo para pruebas)
+bool nightSleepNow = false;       // pantalla apagada por el ciclo nocturno
+static char bootMsg[240] = "";    // el USB aun no enumera al arrancar: se imprime en loop() un poco despues
+static bool restoredFromSleep = false, wokenByButton = false;
 bool blueSleepDone = false;
-void goToSleep() {
-  Serial.println("apagando: deep sleep (despierta con el boton azul)");
-  Serial.flush();
-  pushWait();
-  tft.sendCommand(0x28);   // DISPOFF
-  tft.sendCommand(0x10);   // SLPIN
+
+static uint32_t u32f(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
+static float f32u(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
+
+static void powmanStart() {       // el temporizador sobrevive a reinicios; solo arranca si no corria (primer encendido o pila sin energia)
+  if (!powman_timer_is_running()) {
+    uint32_t f = powman_timer_get_lposc_calib_freq();
+    powman_timer_set_1khz_tick_source_lposc_with_hz(f ? f : 32768);
+    powman_timer_set_ms(0);
+    powman_timer_start();
+  }
+}
+static bool usbPresent(uint32_t waitMs) {
+  uint32_t t = millis();
+  while (millis() - t < waitMs) { if (tud_mounted() && !tud_suspended()) return true; delay(10); }
+  return tud_mounted() && !tud_suspended();
+}
+static float readBattV() {        // lectura con pantalla apagada (las decisiones de bateria se toman asi)
+  pinMode(19, OUTPUT); digitalWrite(19, HIGH);
+  analogReadResolution(12);
   delay(20);
-  displayPower(false);     // Q1 corta la energia del display
+  uint32_t s = 0; for (int i = 0; i < 16; i++) s += analogRead(29);
+  digitalWrite(19, LOW);
+  return (s / 16.0f) * 3.3f / 4095.0f * 2.0f;
+}
+static uint32_t nightInterval() { // segundos hasta la proxima revision: cada 15 min, y la pantalla vuelve 15 min antes de despertar
+  float m = Circ::wrapH(circ.prevTod / 3600.0f - circ.bedH);
+  float s = (circ.nightDurH - m) * 3600.0f - 900.0f;
+  if (s > 900.0f) s = 900.0f;
+  if (s < 30.0f) s = 30.0f;
+  return (uint32_t)s;
+}
+static void displaySleepCmds() {  // pantalla fuera: DISPOFF + SLPIN, Q1 corta la energia, lineas a bajo (sin energia no deben empujar corriente)
+  pushWait();
+  tft.sendCommand(0x28);
+  tft.sendCommand(0x10);
+  delay(20);
+  displayPower(false);
   const int lines[4] = {PIN_SCK, PIN_MOSI, PIN_CS, PIN_DC};
-  for (int i = 0; i < 4; i++) { pinMode(lines[i], OUTPUT); digitalWrite(lines[i], LOW); }   // display sin energia: nada de corriente por sus diodos
-  pinMode(19, OUTPUT); digitalWrite(19, LOW);   // divisor de bateria de la XIAO apagado
+  for (int i = 0; i < 4; i++) { pinMode(lines[i], OUTPUT); digitalWrite(lines[i], LOW); }
+}
+// power-state sleep de POWMAN con alarma en `sec` segundos (y el boton azul como respaldo). No vuelve si todo sale bien.
+static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
+  float t, d; circ.exportState(&t, &d);
+  if (saveFlash) gClock.saveNow();
+  powman_hw->scratch[1] = u32f(t);
+  powman_hw->scratch[2] = u32f(d);
+  powman_hw->scratch[3] = gClock.epoch();
+  powman_hw->scratch[4] = u32f(circ.nightDurH);
+  powman_hw->scratch[5] = u32f(circ.sleptNightS);
+  powman_hw->scratch[0] = ((uint32_t)KS_MAGIC << 16) | ((uint32_t)(reason & 0xF) << 11) | (circ.packFlags() & 0x7FF);
+  pinMode(19, OUTPUT); digitalWrite(19, LOW);                       // divisor de bateria de la XIAO apagado
+  pinMode(BTN_BLUE, INPUT_PULLUP);
+  powman_power_state p0 = powman_get_power_state();
+  powman_power_state off = p0;
+  off = powman_power_state_with_domain_off(off, POWMAN_POWER_DOMAIN_SWITCHED_CORE);
+  off = powman_power_state_with_domain_off(off, POWMAN_POWER_DOMAIN_XIP_CACHE);
+  off = powman_power_state_with_domain_off(off, POWMAN_POWER_DOMAIN_SRAM_BANK0);
+  off = powman_power_state_with_domain_off(off, POWMAN_POWER_DOMAIN_SRAM_BANK1);
+  bool ok = powman_configure_wakeup_state(off, p0);
+  powman_set_debug_power_request_ignored(true);
+  powman_hw->boot[0] = 0; powman_hw->boot[1] = 0; powman_hw->boot[2] = 0; powman_hw->boot[3] = 0;
+  powman_enable_alarm_wakeup_at_ms(powman_timer_get_ms() + (uint64_t)sec * 1000ull);
+  powman_enable_gpio_wakeup(0, BTN_BLUE, false, false);             // respaldo: boton azul (nivel bajo)
+  powman_hw->scratch[6] = 0; powman_hw->scratch[7] = 0;
+  int rc = ok ? powman_set_power_state(off) : -1;
+  if (rc != PICO_OK) {                                              // no se pudo: seguir despierto
+    powman_disable_all_wakeups();
+    powman_hw->scratch[0] = 0;
+    Serial.printf("[SLEEP] no se pudo entrar en reposo profundo (ok=%d rc=%d)\n", (int)ok, rc);
+    return;
+  }
+  save_and_disable_interrupts();
+  while (true) __wfi();
+}
+// Apagado manual (azul 3 s): pantalla y energia fuera, reposo con alarma larga; el reloj sigue contando. Despierta con el boton azul.
+void goToSleep() {
+  Serial.println("apagando: reposo profundo con el reloj contando (despierta con el boton azul)");
+  Serial.flush();
+  displaySleepCmds();
   while (digitalRead(BTN_BLUE) == LOW) delay(10);   // esperar a que sueltes el boton (si no, despertaria al instante)
   delay(100);
-  pinMode(BTN_BLUE, INPUT_PULLUP);
-  gpio_acknowledge_irq(BTN_BLUE, GPIO_IRQ_LEVEL_LOW);
-  save_and_disable_interrupts();
-  clock_configure(clk_ref, CLOCKS_CLK_REF_CTRL_SRC_VALUE_XOSC_CLKSRC, 0, XOSC_HZ, XOSC_HZ);   // relojes al cristal y se apaga lo demas
-  clock_configure(clk_sys, CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLK_REF, 0, XOSC_HZ, XOSC_HZ);
-  clock_stop(clk_adc); clock_stop(clk_usb); clock_stop(clk_peri);
-  pll_deinit(pll_sys); pll_deinit(pll_usb);
-  rosc_hw->ctrl = (ROSC_CTRL_ENABLE_VALUE_DISABLE << ROSC_CTRL_ENABLE_LSB);   // apagar el oscilador de anillo
-  gpio_set_dormant_irq_enabled(BTN_BLUE, GPIO_IRQ_LEVEL_LOW, true);
-  xosc_dormant();          // se detiene aqui hasta que el boton azul se aprieta
-  rp2040.restart();        // despierta: reinicio limpio (relojes, USB, pantalla)
+  pstateSleep(12UL * 3600UL, KSF_MANUAL, true);
+  displayReinit(true);                              // si no se pudo dormir, volver a encender la pantalla
+}
+// Bateria casi agotada: guardar la hora y dormir con el reloj contando; se revisa cada 3 h y solo se despierta tras cargar.
+void lowBatSleep() {
+  Serial.println("[BAT] bateria muy baja: guardo la hora y entro en reposo profundo con el reloj contando");
+  Serial.flush();
+  displaySleepCmds();
+  pstateSleep(3UL * 3600UL, KSF_LOWBAT, true);
+  displayReinit(true);
+}
+// Ciclo nocturno: pantalla apagada en el sueno profundo. Sin USB se entra en reposo profundo (se revisa cada 15 min);
+// con USB conectado la pantalla se apaga pero el chip sigue corriendo (para depurar).
+void enterNightMode() {
+  Serial.printf("[NOCHE] sueno profundo: pantalla apagada (cansancio %.2f, deuda %.2f h)\n", (float)circ.tired, (float)circ.debt);
+  displaySleepCmds();
+  nightSleepNow = true;
+  bool usb = tud_mounted() && !tud_suspended();
+  if (!usb || allowSleepWithUsb) pstateSleep(nightInterval(), KSF_NIGHT, true);
+}
+void exitNightMode() {
+  Serial.println("[NOCHE] fin del sueno profundo: enciendo la pantalla");
+  nightSleepNow = false;
+  displayReinit(true);
 }
 
 void pollButtons(uint32_t now) {
@@ -248,13 +348,38 @@ void pollBattery(uint32_t now) {
   prevMounted = mounted;
   bool want = mounted || trendOn;
   charging = want && !boltOff;   // rayitos en 'ver bateria' mientras haya cargador
+  // politica de bateria baja con histeresis (docs/ingenieria/04): sin cargador y bajo el umbral, guardar la hora y dormir con el reloj contando
+  static bool lowTrig = false;
+  pp::BattLevel lvl = gPol.update(v, !nightSleepNow, want, nightSleepNow, now);
+  if ((int)lvl >= (int)pp::BattLevel::SleepNow && !want && !lowTrig) { lowTrig = true; lowBatSleep(); }
+  if (lvl == pp::BattLevel::Ok) lowTrig = false;
   if (want != plugged) { if (busy()) dbgBusy++; else { if (want) { evPlug(now); dbgPlug++; } else { evUnplug(now); dbgUnplug++; } plugged = want; } }   // al enchufar: una reaccion; al desenchufar: nada
 }
 
 void pollSerial(uint32_t now) {
   static bool usbOn = false;
+  static char cmdKind = 0, cmdBuf[24]; static uint8_t cmdLen = 0; static uint32_t cmdT0 = 0;
+  if (cmdKind && now - cmdT0 > 2000) cmdKind = 0;     // linea a medias: descartar
   while (Serial.available()) {
     int c = Serial.read();
+    if (cmdKind) {                                      // captura de una linea (T<epoca>, T?, N<seg>, W0/W1)
+      if (c == '\n' || c == '\r') {
+        cmdBuf[cmdLen] = 0;
+        if (cmdKind == 'T') {
+          if (cmdBuf[0] == '?') Serial.printf("[CLK] epoch=%lu hora=%02lu:%02lu dia=%lu conf=%d deriva=%lu ppm arranque=%d escrituras=%lu\n", (unsigned long)gClock.epoch(), (unsigned long)(gClock.secondOfDay() / 3600), (unsigned long)(gClock.secondOfDay() / 60 % 60), (unsigned long)gClock.day(), (int)gClock.confidence(), (unsigned long)gClock.driftPpm(), (int)gBootKind, (unsigned long)gClock.writes());
+          else { kclock::SyncResult r = gClock.sync(strtoull(cmdBuf, nullptr, 10)); if (r.ok) Serial.printf("[SYNC] OK epoch=%lu err=%ld conf=%d drift=%lu\n", (unsigned long)gClock.epoch(), (long)r.errorS, (int)gClock.confidence(), (unsigned long)r.driftPpm); else Serial.println("[SYNC] ERR rango"); }
+          circSetTime(gClock.secondOfDay(), gClock.confidence() != kclock::DESCONOCIDA);
+        } else if (cmdKind == 'N') {
+          uint32_t sec = (uint32_t)atoi(cmdBuf); if (sec < 5) sec = 20;
+          Serial.printf("[N] prueba: reposo profundo %lu s (epoch=%lu)\n", (unsigned long)sec, (unsigned long)gClock.epoch()); Serial.flush();
+          displaySleepCmds(); pstateSleep(sec, KSF_TEST, true); displayReinit(true);
+        } else if (cmdKind == 'W') { allowSleepWithUsb = cmdBuf[0] == '1'; Serial.printf("[W] reposo profundo con USB = %d\n", (int)allowSleepWithUsb); }
+        cmdKind = 0;
+      } else if (cmdLen < 22) cmdBuf[cmdLen++] = (char)c;
+      continue;
+    }
+    if (c == 'T' || c == 'N' || c == 'W') { cmdKind = (char)c; cmdLen = 0; cmdT0 = now; continue; }
+    if (c == 'Q') { Serial.printf("[CIRC] activo=%d fase=%s cansancio=%.3f deuda=%.2f h acostarse=%.2f despertar=%.2f necesidad=%.2f hora=%02lu:%02lu conf=%d pantallaApagada=%d\n", (int)circ.active, CIRC_PHASE_NAME[circ.phase], (float)circ.tired, (float)circ.debt, circ.bedH, circ.wakeH, circ.needH, (unsigned long)(gClock.secondOfDay() / 3600), (unsigned long)(gClock.secondOfDay() / 60 % 60), (int)gClock.confidence(), (int)nightSleepNow); continue; }
     if (c >= '1' && c <= '9') { evSet(c - '0', now, 4000); Serial.printf("expr %d\n", c - '0'); }
     else if (c == 't') evTheme(now);
     else if (c == 'p') evPoke(now);
@@ -292,10 +417,51 @@ void pollSerial(uint32_t now) {
 }
 
 void setup() {
+  pinMode(PIN_DISP_PWR, OUTPUT); digitalWrite(PIN_DISP_PWR, HIGH);   // Q1 apagado ya (la fuga de D3 lo deja medio encendido si el pin flota)
+  powmanStart();
   Serial.begin(115200);
   pinMode(BTN_BLUE, INPUT_PULLUP);
   pinMode(BTN_GREEN, INPUT_PULLUP);
   delay(5);
+  fb = bufA;
+  EEPROM.begin(512);                 // semilla (0..15) + reloj (16..271)
+  { kclock::Hal h; h.rawMs = clkRaw; h.read = clkRead; h.write = clkWrite; h.commit = clkCommit; gBootKind = gClock.begin(h); }
+  uint32_t sd = 0;
+  bool have = loadSeed(&sd);
+  uint32_t s0 = powman_hw->scratch[0];
+  if (have && (s0 >> 16) == KS_MAGIC) {            // ---- arranque en frio tras un reposo profundo: reconstruir sin encender la pantalla ----
+    uint16_t lo = (uint16_t)(s0 & 0xFFFF); uint8_t reason = (lo >> 11) & 0xF; uint16_t cf = lo & 0x7FF;
+    uint32_t sleepEp = powman_hw->scratch[3];
+    float t = f32u(powman_hw->scratch[1]), d = f32u(powman_hw->scratch[2]), nh = f32u(powman_hw->scratch[4]), sl = f32u(powman_hw->scratch[5]);
+    powman_hw->scratch[0] = 0;                      // consumir la marca: si algo falla, el siguiente arranque es normal
+    birthSkip = true;
+    coreInit(millis(), sd);
+    uint32_t ep = gClock.epoch();
+    float elapsed = ep > sleepEp ? (float)(ep - sleepEp) : 0.0f;
+    bool trusted = gClock.confidence() != kclock::DESCONOCIDA;
+    circ.unpackState(cf, t, d, nh, sl, (float)(sleepEp % 86400u));
+    circCatchUp(elapsed, gClock.secondOfDay(), trusted);
+    bool btn = digitalRead(BTN_BLUE) == LOW || digitalRead(BTN_GREEN) == LOW;
+    bool usb = usbPresent(600);
+    uint32_t nextS = 0; uint8_t nextReason = reason;
+    if (!btn && !usb && !(reason & KSF_TEST)) {
+      float v = readBattV();
+      if (reason & KSF_MANUAL) nextS = 12UL * 3600UL;
+      else if (reason & KSF_LOWBAT) { if (v < pp::PP_V_SLEEP_EXIT) nextS = 3UL * 3600UL; }
+      else if (reason & KSF_NIGHT) {
+        if (v < pp::PP_V_SLEEP_ENTER) { nextReason = KSF_LOWBAT; nextS = 3UL * 3600UL; }
+        else if (circ.active && circ.wantDisplayOff) nextS = nightInterval();
+      }
+    }
+    snprintf(bootMsg, sizeof bootMsg, "[WAKE] razon=%u hueco=%.0fs hora=%02lu:%02lu conf=%d fase=%s cansancio=%.3f deuda=%.2f activo=%d pantallaOff=%d btn=%d usb=%d sigueDurmiendo=%lu s arranque=%d",
+             (unsigned)reason, elapsed, (unsigned long)(gClock.secondOfDay() / 3600), (unsigned long)(gClock.secondOfDay() / 60 % 60), (int)gClock.confidence(),
+             CIRC_PHASE_NAME[circ.phase], (float)circ.tired, (float)circ.debt, (int)circ.active, (int)circ.wantDisplayOff, (int)btn, (int)usb, (unsigned long)nextS, (int)gBootKind);
+    if (nextS) pstateSleep(nextS, nextReason, false);   // no vuelve (si no se pudo dormir, sigue con el arranque normal)
+    restoredFromSleep = true; wokenByButton = btn;
+  } else {
+    snprintf(bootMsg, sizeof bootMsg, "[BOOT] reloj arranque=%d conf=%d hora=%02lu:%02lu", (int)gBootKind, (int)gClock.confidence(),
+             (unsigned long)(gClock.secondOfDay() / 3600), (unsigned long)(gClock.secondOfDay() / 60 % 60));
+  }
   if (digitalRead(BTN_BLUE) == LOW) blueSleepDone = true;     // azul apretado al despertar: no vuelve a dormirse hasta soltarlo
   if (digitalRead(BTN_GREEN) == LOW) greenRebirthDone = true;   // verde ya apretado (o a GND) al encender: no renace hasta soltarlo
   // El core deja clk_peri a 48 MHz (SPI maximo 24 MHz). Lo pasamos a la frecuencia de la CPU.
@@ -319,11 +485,12 @@ void setup() {
   simBatt = false;   // bateria REAL; 'b' por serial alterna con la simulada
   pollBattery(millis());
   if (!battReal) simBatt = true;   // sin lectura valida (sin pila): simulada
-  uint32_t sd = 0;
-  bool have = loadSeed(&sd);
-  if (!have) { sd = rp2040.hwrand32(); saveSeed(sd); }   // primera vez: nace y se guarda
-  birthSkip = have;                                       // si ya hay criatura guardada NO vuelve a nacer
-  coreInit(millis(), sd);
+  if (!restoredFromSleep) {
+    if (!have) { sd = rp2040.hwrand32(); saveSeed(sd); }   // primera vez: nace y se guarda
+    birthSkip = have;                                       // si ya hay criatura guardada NO vuelve a nacer
+    coreInit(millis(), sd);
+  } else if (wokenByButton) wake(millis());                 // lo despertaron con un boton: el ciclo lo registra (gruñe si era de noche)
+  circSetTime(gClock.secondOfDay(), gClock.confidence() != kclock::DESCONOCIDA);
   perfT0 = millis();
 }
 
@@ -344,8 +511,16 @@ void loop() {
   pollButtons(now);
 #endif
   pollBattery(now);
+  // reloj y ciclo circadiano: 1 vez por segundo
+  static uint32_t lastClk = 0; static uint8_t bootPrints = 0;
+  if (now - lastClk >= 1000) { lastClk = now; gClock.tick(); circSetTime(gClock.secondOfDay(), gClock.confidence() != kclock::DESCONOCIDA); }
+  if (bootMsg[0] && bootPrints < 3 && now > 1500UL + bootPrints * 700UL) { Serial.println(bootMsg); bootPrints++; }
 
   coreFrame(now, dtm);
+  { bool wantOff = circDisplayOff();   // sueno profundo nocturno: apagar la pantalla (y dormir si no hay USB)
+    if (wantOff && !nightSleepNow) enterNightMode();
+    else if (!wantOff && nightSleepNow) exitNightMode(); }
+  if (nightSleepNow) { delay(60); return; }   // con USB: pantalla apagada y a bajo ritmo, sin enviar cuadros
   uint32_t tr = micros() - ts;
 
   // enviar solo las filas que de verdad cambiaron respecto al cuadro anterior (fb vs shown): menos datos por SPI = mas fps y menos rasgado
