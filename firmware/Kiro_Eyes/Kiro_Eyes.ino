@@ -154,7 +154,10 @@ bool greenRebirthDone = false;
 // (nucleo y SRAM apagados), la alarma despierta a +N s exactos y scratch[0..5] y la flash quedan intactos. El despertar es un
 // ARRANQUE EN FRIO: setup() lo detecta con scratch[0] y reconstruye criatura, reloj y ciclo sin encender la pantalla.
 // El dormant anterior (xosc_dormant) paraba el reloj y se descarta.
-#define KS_MAGIC 0x4B53u               // 'KS': marca (16 bits altos de scratch[0]) de que el chip esta o estuvo en reposo profundo
+#ifndef KIRO_PSTATE_SLEEP
+#define KIRO_PSTATE_SLEEP 0   // 1 = reposo profundo POWMAN (colgaba la placa; sin resolver). 0 = reposo ligero seguro
+#endif
+#define KS_MAGIC 0x4B53u              // 'KS': marca (16 bits altos de scratch[0]) de que el chip esta o estuvo en reposo profundo
 enum { KSF_TEST = 1, KSF_MANUAL = 2, KSF_LOWBAT = 4, KSF_NIGHT = 8 };   // motivo del reposo (4 bits)
 static uint64_t clkRaw() { return powman_timer_get_ms(); }
 static bool clkRead(size_t o, uint8_t* b, size_t n) { for (size_t i = 0; i < n; i++) b[i] = EEPROM.read(o + i); return true; }
@@ -213,6 +216,20 @@ static void displaySleepCmds() {  // pantalla fuera: DISPOFF + SLPIN, Q1 corta l
 }
 // power-state sleep de POWMAN con alarma en `sec` segundos (y el boton azul como respaldo). No vuelve si todo sale bien.
 static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
+#if !KIRO_PSTATE_SLEEP
+  // Reposo LIGERO (2026-11-29): el power-state sleep colgo la placa en pruebas (N20 y N30, incluso con VREG desbloqueado y watchdog),
+  // asi que por defecto NO se usa. El chip sigue vivo con __wfi (el reloj y el circadiano siguen contando), pantalla ya apagada.
+  // Despierta a los `sec` segundos o con el boton azul. Vuelve siempre.
+  (void)reason; (void)saveFlash;
+  Serial.printf("[SLEEP] reposo ligero %lu s (pantalla apagada, reloj activo)\n", (unsigned long)sec);
+  uint32_t t0 = millis();
+  while ((millis() - t0) / 1000UL < sec) {
+    if (digitalRead(BTN_BLUE) == LOW) break;
+    gClock.tick();
+    __wfi();
+  }
+  return;
+#endif
   if (sleepBroken()) { Serial.println("[SLEEP] reposo profundo desactivado (fallo antes): sigo despierto"); return; }
   float t, d; circ.exportState(&t, &d);
   if (saveFlash) gClock.saveNow();
@@ -300,6 +317,12 @@ void pollButtons(uint32_t now) {
       if (p) { b.t0 = now; b.longDone = false; } else rel[i] = true;
     }
   }
+  // Verde con fuga a GND (D9 medido a ~kOhm en la PCB): el verde solo cuenta tras verlo en ALTO 1.5 s seguidos desde el arranque.
+  // Si esta pegado a GND (o ruidoso) se ignora por completo: ni ojos de amor ni renacer.
+  static uint32_t greenHighSince = 0; static bool greenArmed = false;
+  if (!bGreen.down) { if (!greenHighSince) greenHighSince = now ? now : 1; if (now - greenHighSince > 1500) greenArmed = true; }
+  else { greenHighSince = 0; }
+  if (!greenArmed) { bGreen.down = false; rel[1] = false; }
   // verde = acariciar (mientras se mantiene); azul corto = emocion por un momento; azul largo = ver bateria
   if (bGreen.down) {
     evPet(now, true);
