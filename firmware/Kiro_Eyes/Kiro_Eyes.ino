@@ -25,6 +25,7 @@
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
 #include "hardware/powman.h"
+#include "hardware/watchdog.h"
 #include "hardware/structs/powman.h"
 #include <math.h>
 #include <EEPROM.h>
@@ -162,6 +163,8 @@ static bool clkCommit() { return EEPROM.commit(); }
 kclock::Clock gClock;
 kclock::BootKind gBootKind = kclock::BOOT_NUEVO;
 pp::Policy gPol;
+#define SLEEP_BROKEN_MAGIC 0xB0A0DEADu   // scratch[6]: el reposo profundo fallo (watchdog lo rescato); no se vuelve a intentar hasta quitar la pila
+static bool sleepBroken() { return powman_hw->scratch[6] == SLEEP_BROKEN_MAGIC; }
 bool allowSleepWithUsb = false;   // serial W1: probar el reposo profundo con USB conectado (solo para pruebas)
 bool nightSleepNow = false;       // pantalla apagada por el ciclo nocturno
 static char bootMsg[240] = "";    // el USB aun no enumera al arrancar: se imprime en loop() un poco despues
@@ -210,6 +213,7 @@ static void displaySleepCmds() {  // pantalla fuera: DISPOFF + SLPIN, Q1 corta l
 }
 // power-state sleep de POWMAN con alarma en `sec` segundos (y el boton azul como respaldo). No vuelve si todo sale bien.
 static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
+  if (sleepBroken()) { Serial.println("[SLEEP] reposo profundo desactivado (fallo antes): sigo despierto"); return; }
   float t, d; circ.exportState(&t, &d);
   if (saveFlash) gClock.saveNow();
   powman_hw->scratch[1] = u32f(t);
@@ -231,7 +235,12 @@ static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
   powman_hw->boot[0] = 0; powman_hw->boot[1] = 0; powman_hw->boot[2] = 0; powman_hw->boot[3] = 0;
   powman_enable_alarm_wakeup_at_ms(powman_timer_get_ms() + (uint64_t)sec * 1000ull);
   powman_enable_gpio_wakeup(0, BTN_BLUE, false, false);             // respaldo: boton azul (nivel bajo)
-  powman_hw->scratch[6] = 0; powman_hw->scratch[7] = 0;
+  powman_hw->scratch[7] = 0;
+  // Igual que el SDK (pico_low_power, prepare_for_pstate_change): tick del temporizador por LPOSC calibrada y VREG desbloqueado.
+  // El core de Arduino-Pico sube el regulador a 1.15 V cuando F_CPU > 133 MHz (nuestro build es 250 MHz): sin el desbloqueo
+  // el nucleo no se apaga y la placa se queda girando con las interrupciones apagadas (causa probable del cuelgue del 2026-11-29).
+  powman_timer_set_1khz_tick_source_lposc();
+  hw_set_bits(&powman_hw->vreg_ctrl, POWMAN_PASSWORD_BITS | POWMAN_VREG_CTRL_UNLOCK_BITS);
   int rc = ok ? powman_set_power_state(off) : -1;
   if (rc != PICO_OK) {                                              // no se pudo: seguir despierto
     powman_disable_all_wakeups();
@@ -239,6 +248,9 @@ static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
     Serial.printf("[SLEEP] no se pudo entrar en reposo profundo (ok=%d rc=%d)\n", (int)ok, rc);
     return;
   }
+  // Red de seguridad: si el nucleo NO se apaga (el watchdog vive en el nucleo conmutado, asi que si se apaga no molesta),
+  // el watchdog reinicia la placa en 4 s y el arranque lo detecta (HAD_WATCHDOG_RESET_SWCORE sin HAD_SWCORE_PD).
+  watchdog_enable(4000, true);
   save_and_disable_interrupts();
   while (true) __wfi();
 }
@@ -373,7 +385,7 @@ void pollSerial(uint32_t now) {
           uint32_t sec = (uint32_t)atoi(cmdBuf); if (sec < 5) sec = 20;
           Serial.printf("[N] prueba: reposo profundo %lu s (epoch=%lu)\n", (unsigned long)sec, (unsigned long)gClock.epoch()); Serial.flush();
           displaySleepCmds(); pstateSleep(sec, KSF_TEST, true); displayReinit(true);
-        } else if (cmdKind == 'W') { allowSleepWithUsb = cmdBuf[0] == '1'; Serial.printf("[W] reposo profundo con USB = %d\n", (int)allowSleepWithUsb); }
+        } else if (cmdKind == 'W') { if (cmdBuf[0] == '2') { powman_hw->scratch[6] = 0; Serial.println("[W] marcador de reposo roto borrado"); } else { allowSleepWithUsb = cmdBuf[0] == '1'; Serial.printf("[W] reposo profundo con USB = %d roto=%d\n", (int)allowSleepWithUsb, (int)sleepBroken()); } }
         cmdKind = 0;
       } else if (cmdLen < 22) cmdBuf[cmdLen++] = (char)c;
       continue;
@@ -429,6 +441,12 @@ void setup() {
   uint32_t sd = 0;
   bool have = loadSeed(&sd);
   uint32_t s0 = powman_hw->scratch[0];
+  uint32_t cr0 = powman_hw->chip_reset;
+  if ((s0 >> 16) == KS_MAGIC && (cr0 & POWMAN_CHIP_RESET_HAD_WATCHDOG_RESET_SWCORE_BITS) && !(cr0 & POWMAN_CHIP_RESET_HAD_SWCORE_PD_BITS)) {
+    powman_hw->scratch[6] = SLEEP_BROKEN_MAGIC;     // el reposo profundo fallo y el watchdog rescato la placa: no insistir
+    powman_hw->scratch[0] = 0; s0 = 0;
+    snprintf(bootMsg, sizeof bootMsg, "[SLEEP] el reposo profundo FALLO (rescate por watchdog, chip_reset=%08lx): desactivado hasta quitar la pila", (unsigned long)cr0);
+  }
   if (have && (s0 >> 16) == KS_MAGIC) {            // ---- arranque en frio tras un reposo profundo: reconstruir sin encender la pantalla ----
     uint16_t lo = (uint16_t)(s0 & 0xFFFF); uint8_t reason = (lo >> 11) & 0xF; uint16_t cf = lo & 0x7FF;
     uint32_t sleepEp = powman_hw->scratch[3];
