@@ -215,8 +215,27 @@ static void displaySleepCmds() {  // pantalla fuera: DISPOFF + SLPIN, Q1 corta l
   for (int i = 0; i < 4; i++) { pinMode(lines[i], OUTPUT); digitalWrite(lines[i], LOW); }
 }
 // power-state sleep de POWMAN con alarma en `sec` segundos (y el boton azul como respaldo). No vuelve si todo sale bien.
+// Apagado REAL (azul 3 s / bateria casi agotada): RP2350 en DORMANT (oscilador detenido, ~microamperios), despierta con el boton azul
+// y reinicia limpio (la criatura se conserva). Probado en la placa el 2026-11-28. No cuenta el tiempo (no importa).
+static void dormantUntilBlue() {
+  pinMode(19, OUTPUT); digitalWrite(19, LOW);
+  while (digitalRead(BTN_BLUE) == LOW) delay(10);
+  delay(100);
+  pinMode(BTN_BLUE, INPUT_PULLUP);
+  gpio_acknowledge_irq(BTN_BLUE, GPIO_IRQ_LEVEL_LOW);
+  save_and_disable_interrupts();
+  clock_configure(clk_ref, CLOCKS_CLK_REF_CTRL_SRC_VALUE_XOSC_CLKSRC, 0, XOSC_HZ, XOSC_HZ);
+  clock_configure(clk_sys, CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLK_REF, 0, XOSC_HZ, XOSC_HZ);
+  clock_stop(clk_adc); clock_stop(clk_usb); clock_stop(clk_peri);
+  pll_deinit(pll_sys); pll_deinit(pll_usb);
+  rosc_hw->ctrl = (ROSC_CTRL_ENABLE_VALUE_DISABLE << ROSC_CTRL_ENABLE_LSB);
+  gpio_set_dormant_irq_enabled(BTN_BLUE, GPIO_IRQ_LEVEL_LOW, true);
+  xosc_dormant();
+  rp2040.restart();
+}
 static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
 #if !KIRO_PSTATE_SLEEP
+  if (reason == KSF_MANUAL || reason == KSF_LOWBAT) { gClock.saveNow(); dormantUntilBlue(); }
   // Reposo LIGERO (2026-11-29): el power-state sleep colgo la placa en pruebas (N20 y N30, incluso con VREG desbloqueado y watchdog),
   // asi que por defecto NO se usa. El chip sigue vivo con __wfi (el reloj y el circadiano siguen contando), pantalla ya apagada.
   // Despierta a los `sec` segundos o con el boton azul. Vuelve siempre.
