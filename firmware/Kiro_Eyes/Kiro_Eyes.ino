@@ -158,7 +158,7 @@ bool greenRebirthDone = false;
 #define KIRO_PSTATE_SLEEP 0   // 1 = reposo profundo POWMAN (colgaba la placa; sin resolver). 0 = reposo ligero seguro
 #endif
 #define KS_MAGIC 0x4B53u              // 'KS': marca (16 bits altos de scratch[0]) de que el chip esta o estuvo en reposo profundo
-enum { KSF_TEST = 1, KSF_MANUAL = 2, KSF_LOWBAT = 4, KSF_NIGHT = 8 };   // motivo del reposo (4 bits)
+enum { KSF_TEST = 1, KSF_MANUAL = 2, KSF_LOWBAT = 4, KSF_NIGHT = 8, KSF_IDLE = 16 };   // motivo del reposo (4 bits)
 static uint64_t clkRaw() { return powman_timer_get_ms(); }
 static bool clkRead(size_t o, uint8_t* b, size_t n) { for (size_t i = 0; i < n; i++) b[i] = EEPROM.read(o + i); return true; }
 static bool clkWrite(size_t o, const uint8_t* b, size_t n) { for (size_t i = 0; i < n; i++) EEPROM.write(o + i, b[i]); return true; }
@@ -235,7 +235,7 @@ static void dormantUntilBlue() {
 }
 static void pstateSleep(uint32_t sec, uint8_t reason, bool saveFlash) {
 #if !KIRO_PSTATE_SLEEP
-  if (reason == KSF_MANUAL || reason == KSF_LOWBAT) { gClock.saveNow(); dormantUntilBlue(); }
+  if (reason == KSF_MANUAL || reason == KSF_LOWBAT || reason == KSF_NIGHT || reason == KSF_IDLE) { gClock.saveNow(); dormantUntilBlue(); }
   // Reposo LIGERO (2026-11-29): el power-state sleep colgo la placa en pruebas (N20 y N30, incluso con VREG desbloqueado y watchdog),
   // asi que por defecto NO se usa. El chip sigue vivo con __wfi (el reloj y el circadiano siguen contando), pantalla ya apagada.
   // Despierta a los `sec` segundos o con el boton azul. Vuelve siempre.
@@ -573,6 +573,14 @@ void loop() {
   pollButtons(now);
 #endif
   pollBattery(now);
+  // Sin actividad (botones/serial) 20 min = apagado DORMANT solo (maxima bateria). Con USB conectado no (carga/depuracion).
+  { static uint32_t lastAct = 0; static bool pb = false;
+    bool bd = bBlue.down || bGreen.down; if (bd != pb || bd) { pb = bd; lastAct = now; }
+    if (Serial.available()) lastAct = now;
+    if (now - lastAct > 20UL * 60UL * 1000UL && !(tud_mounted() && !tud_suspended())) {
+      Serial.println("[IDLE] 20 min sin actividad: apagado DORMANT"); Serial.flush();
+      displaySleepCmds(); pstateSleep(12UL * 3600UL, KSF_IDLE, true); displayReinit(true); lastAct = millis();
+    } }
   // reloj y ciclo circadiano: 1 vez por segundo
   static uint32_t lastClk = 0; static uint8_t bootPrints = 0;
   if (now - lastClk >= 1000) { lastClk = now; gClock.tick(); circSetTime(gClock.secondOfDay(), gClock.confidence() != kclock::DESCONOCIDA); }
