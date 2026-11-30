@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include "Circadian.h"   // ciclo de sueno (logica pura). Sin hora confiable no hace nada: ver circ.active
 #ifndef ARDUINO
 #define max(a, b) ((a) > (b) ? (a) : (b))
 #define min(a, b) ((a) < (b) ? (a) : (b))
@@ -352,6 +353,7 @@ static void addPart(const Part& q) { for (int i = 0; i < NPARTS; i++) if (!parts
 float St = 0, gx_t = 0, gy_t = 0, pop = 1, popv = 0, Vcharge = 0.15f, energy = 80, simT = 0;
 float lastActivityS = 0, nextSpontG = 25, sleepT0G = -1;   // nextSpontG: siguiente emocion espontanea; sleepT0G: cuando empezo a dormir
 uint32_t gNow = 0;
+float circTod = 0; bool circTrust = false;   // segundo del dia y confianza de la hora (los pone el .ino con circSetTime)
 int8_t birthVar = -1;
 const float INTRO_DUR = 6.9f;   // duracion de la intro KIRO (s)
 bool birthLoop = false;   // PRUEBA (serial L): repite en bucle el tramo acelerado de la ruleta del nacimiento para estudiar el rasgado
@@ -359,7 +361,7 @@ float introT = -1;   // >=0: suena la intro del logo KIRO (antes del nacimiento)
 bool birthSkip = false, simBatt = true, charging = false;   // charging: lo pone el .ino (cargador conectado)
 uint32_t birthPick = 0;
 int curX = X_AWAKE;
-struct Fx { float b, sc, fl, w, sz, sl, u, ex, fbn, pn, sleepPlan; uint8_t look; bool bolt, blinkOK, slowB, flash, fb, pieceHeart; int meter; int part; float bx, by; float sideX; uint8_t pso; bool hasPso; bool usb; int usbStage; float usbT; float holdPet; uint32_t petGen; int puffGen; int beatGen; bool wasSleepy; } E;
+struct Fx { float b, sc, fl, w, sz, sl, u, ex, fbn, pn, sleepPlan; uint8_t look; bool bolt, blinkOK, slowB, flash, fb, pieceHeart; int meter; int part; float bx, by; float sideX; uint8_t pso; bool hasPso; bool usb; int usbStage; float usbT; float holdPet; uint32_t petGen; int puffGen; int beatGen; bool wasSleepy; float microEnd; } E;
 C3 fbBg, fbEye, fbPup;
 float bsat = -1;   // >=0 durante la ruleta del nacimiento: de blanco a color
 
@@ -385,7 +387,7 @@ static void setPose(int i, int id) {
   for (int k = 0; k < 12; k++) eyes[i].tgt[k] = P[k] * (k < 2 ? Rr(0.95f, 1.05f) : 1.0f);
 }
 static void look(float x, float y) { gx_t = x; gy_t = y; }
-static void blinkEye(int i, float d) { sched(d, EV_OT, i, 1.08f, 0, true); sched(d + 0.05f, EV_OT, i, 0, 0, true); sched(d + (E.slowB ? 0.42f : 0.24f), EV_OT, i, 1, 0, true); }
+static void blinkEye(int i, float d) { sched(d, EV_OT, i, 1.08f, 0, true); sched(d + 0.05f, EV_OT, i, 0, 0, true); sched(d + (E.slowB ? 0.42f : 0.24f * circ.blinkMul), EV_OT, i, 1, 0, true); }
 static void blink() { blinkEye(0, 0); blinkEye(1, Rr(0.015f, 0.06f)); }
 static void goPose(int a, int b, float delay = 0, bool ant = true) {
   if (ant) { setPose(0, PO_AGACHADO); setPose(1, PO_AGACHADO); sched(0.11f, EV_POSE, 0, a); sched(0.11f, EV_POP, 0, 2.2f); sched(0.11f + delay, EV_POSE, 1, cr.mir ? a : b); }
@@ -425,7 +427,7 @@ static float satOf(C3 c) { return fmaxf(c.r, fmaxf(c.g, c.b)) - fminf(c.r, fminf
 static C3 rndAll() { return hexc(ALLCOL[(int)(frand01() * 25.99f)]); }
 
 void setExprImpl(int id, bool silent) {
-  curX = id; E.ex = St; E.u = 0; clearTimers();
+  curX = id; E.ex = St; E.u = 0; E.microEnd = 0; clearTimers();
   if (birthVar >= 0 && id != X_BIRTH) { birthVar = -1; cr.c1 = B.fc1; cr.c2 = B.fc2; cr.two = B.ftwo; cr.pd = B.fpd; }
   bsat = -1; E.bx = E.by = 0; E.hasPso = false;
   tgDefault(); Tcol = {255, 255, 255};
@@ -687,6 +689,7 @@ static void stepEngine(float dt) {
   if (introT >= 0) { St += dt; introT += dt; if (introT >= INTRO_DUR) { introT = -1; for (int i = 0; i < NPARTS; i++) parts[i].on = false; setExpr(X_BIRTH, true); } return; }
   St += dt; float t = St;
   if (simBatt) { simT += dt; float c = fmodf(simT, 240.0f); energy = c < 180 ? 100 - 95 * c / 180 : 5; }
+  circ.step(dt, circTod, circTrust);
   for (int i = 0; i < 48; i++) if (evq[i].on && t >= evq[i].at) { Ev v = evq[i]; evq[i].on = false; runEv(v); }
   if (birthVar >= 0) birthStep(dt);
   // —— regreso a "despierto" y comportamiento espontaneo (en el estudio era el modo automatico)
@@ -694,32 +697,47 @@ static void stepEngine(float dt) {
   if (birthVar < 0) {
     if (E.meter == 1) { Vcharge = fminf(1, Vcharge + dt * .075f); }
     if (curX != X_SLEEP && curX != X_DIMSLEEP) sleepT0G = -1;
+    const bool cOn = circ.active;   // hora confiable: manda el ciclo circadiano; si no, el comportamiento antiguo por inactividad
+    if (cOn && circ.wokenFlag) { circ.wokenFlag = false; if (curX == X_SLEEP || curX == X_DIMSLEEP || curX == X_AWAKE) { setExpr(X_ANGRY); E.ex = St - XDUR[X_ANGRY] + 1.8f; } }   // lo despertaron: gruñido breve
+    if (cOn && circ.microFlag) { circ.microFlag = false; if ((curX == X_AWAKE || curX == X_CURIOUS) && E.holdPet <= 0) { setExpr(X_SLEEP); E.microEnd = t + Rr(1.8f, 4.5f); } }   // microsiesta
     float dur = XDUR[curX]; if (E.bolt) dur = 6.5f;   // ojos de rayo al enchufar: un rato
     if (curX == X_CHARGING) { if (Vcharge >= 1 && t - E.ex > 14) setExpr(X_HAPPY); }
     else if (curX == X_ELECTRIC && E.usb) { if (t - E.ex > 1.9f) setExpr(X_CHARGING); }
-    else if (E.usb && curX == X_AWAKE) { setExpr(X_ELECTRIC); }
+    else if (E.usb && curX == X_AWAKE && !(cOn && circ.wantSleep)) { setExpr(X_ELECTRIC); }
     else if (curX == X_SLEEP || curX == X_DIMSLEEP) {
+      if (E.microEnd > 0) { if (t >= E.microEnd) { setExpr(X_SURPRISE); E.ex = St - XDUR[X_SURPRISE] + 1.4f; } }   // microsiesta: se sobresalta y sigue
+      else if (cOn) {
+        // ciclo circadiano: duerme hasta que le toca despertar (o lo despiertan); sueno profundo = ojos tenues (el .ino puede apagar la pantalla)
+        if (sleepT0G < 0) sleepT0G = t;
+        if (!circ.wantSleep) { sleepT0G = -1; lastActivityS = t; E.sleepPlan = t + 300; E.wasSleepy = false; nextSpontG = t + 6; setExpr(X_YAWN); }
+        else if (circ.deep && curX == X_SLEEP) setExpr(X_DIMSLEEP);
+        else if (!circ.deep && curX == X_DIMSLEEP) setExpr(X_SLEEP);
+      } else {
       // duerme un rato (1-3 min segun su personalidad) y despierta solo con un bostezo; despues anda activo
       if (sleepT0G < 0) sleepT0G = t;
       if (t - sleepT0G > 60 + cr.sleepy * 120) { sleepT0G = -1; lastActivityS = t; E.sleepPlan = t + 300; E.wasSleepy = false; nextSpontG = t + 6; setExpr(X_YAWN); }
+      }
     }
     else if (!idleX && E.holdPet <= 0 && t - E.ex > dur) {
-      if (curX == X_YAWN && E.wasSleepy) { E.wasSleepy = false; setExpr(X_SLEEP); } else { if (curX == X_HAPPY && E.usb) E.usb = false; setExpr(X_AWAKE); }
+      if (curX == X_YAWN && E.wasSleepy) { E.wasSleepy = false; setExpr((cOn && !circ.wantSleep) ? X_AWAKE : X_SLEEP); } else { if (curX == X_HAPPY && E.usb) E.usb = false; setExpr(X_AWAKE); }
     }
     if (E.holdPet > 0 && curX == X_LOVE) { /* mientras acaricia se queda en amor */ }
     else if (E.holdPet > 0) E.holdPet = 0;
     if (idleX) {
-      if (t > E.sleepPlan && t - lastActivityS > 240 + (1 - cr.sleepy) * 360) { E.wasSleepy = true; setExpr(X_YAWN); }   // se duerme tras 4-10 min sin tocarlo
+      if (cOn ? circ.wantSleep : (t > E.sleepPlan && t - lastActivityS > 240 + (1 - cr.sleepy) * 360)) { E.wasSleepy = true; setExpr(X_YAWN); }   // sin hora: se duerme tras 4-10 min sin tocarlo; con hora: cuando el ciclo lo manda
       else if (t > E.fl + 0) {}
       if (t > nextSpontG) {
         nextSpontG = t + 18 + frand01() * 20 - cr.energy * 4;
+        if (cOn) nextSpontG = t + (nextSpontG - t) * circ.lazyMul;   // cansado: menos espontaneo
         // emocion espontanea elegida segun su personalidad (curioso, energia, timidez, sueno, mal humor)
-        float w[11] = {.5f + 2.2f * cr.curious, .5f + .9f * cr.energy, .15f + 1.6f * (cr.energy - .5f), .25f + 1.2f * cr.grumpy, .35f, .2f + 1.2f * cr.shy, .1f + 1.4f * cr.shy, .2f, .3f + .8f * (1 - cr.grumpy), .3f, (t - lastActivityS > 60) ? .6f * cr.sleepy : .05f * cr.sleepy};
-        static const uint8_t PK[11] = {X_CURIOUS, X_HAPPY, X_HYPE, X_SMUG, X_WINK, X_SURPRISE, X_ANXIOUS, X_DIZZY, X_LOVE, X_PANT, X_YAWN};
+        // los 2 ultimos (enojado, triste) y yawnMul/yawnAdd/tf solo pesan con el ciclo circadiano activo (neutros = 0 / 1)
+        float w[13] = {.5f + 2.2f * cr.curious, .5f + .9f * cr.energy, .15f + 1.6f * (cr.energy - .5f), .25f + 1.2f * cr.grumpy, .35f, .2f + 1.2f * cr.shy, .1f + 1.4f * cr.shy, .2f, .3f + .8f * (1 - cr.grumpy), .3f, ((t - lastActivityS > 60) ? .6f * cr.sleepy : .05f * cr.sleepy) * circ.yawnMul + circ.yawnAdd, circ.grumpBias * (.9f + cr.grumpy), circ.grumpBias * .5f};
+        static const uint8_t PK[13] = {X_CURIOUS, X_HAPPY, X_HYPE, X_SMUG, X_WINK, X_SURPRISE, X_ANXIOUS, X_DIZZY, X_LOVE, X_PANT, X_YAWN, X_ANGRY, X_SAD};
         if (cr.grumpy > .6f) w[3] += .8f;
-        float tot = 0; for (int i = 0; i < 11; i++) tot += fmaxf(0.0f, w[i]);
+        { float act = 1 - .7f * circ.tf; w[2] *= act; w[9] *= act; w[1] *= 1 - .4f * circ.tf; }   // cansado: menos hype/jadeo/feliz
+        float tot = 0; for (int i = 0; i < 13; i++) tot += fmaxf(0.0f, w[i]);
         float r = frand01() * tot; int pick = X_CURIOUS;
-        for (int i = 0; i < 11; i++) { r -= fmaxf(0.0f, w[i]); if (r <= 0) { pick = PK[i]; break; } }
+        for (int i = 0; i < 13; i++) { r -= fmaxf(0.0f, w[i]); if (r <= 0) { pick = PK[i]; break; } }
         if (pick == X_YAWN) E.wasSleepy = false;
         setExpr(pick);
       }
@@ -735,6 +753,7 @@ static void stepEngine(float dt) {
   }
   for (int i = 0; i < 2; i++) { static float closedT[2]; if (eyes[i].ot < .5f && birthVar < 0 && t > E.u) closedT[i] += dt; else closedT[i] = 0; if (closedT[i] > 1.4f) { eyes[i].ot = 1; closedT[i] = 0; } }   // red de seguridad: nunca se queda cerrado
   lookStep(t);
+  if (circ.active && (curX == X_AWAKE || curX == X_CURIOUS)) Tt[K_LID] = fmaxf(Tt[K_LID], circ.lid);   // ojos pesados con el cansancio
   for (int k = 0; k < NK; k++) Vv[k] += (Tt[k] - Vv[k]) * fminf(1.0f, dt * (k == K_ARC ? (birthVar >= 0 ? 2.6f : 6.0f) : 9.0f));
   Vcm = mix3(Vcm, Tcol, fminf(1.0f, dt * 8));
   popv += ((Tt[K_SCALE] - pop) * 170 - popv * 10) * dt; pop += popv * dt;
@@ -918,7 +937,8 @@ static void renderStudio() {
 // ============================================================================================
 //  API del core (la usan el .ino y el simulador)
 // ============================================================================================
-void wake(uint32_t) { lastActivityS = St; if (curX == X_SLEEP || curX == X_DIMSLEEP) setExpr(X_AWAKE); }
+static void touched() { lastActivityS = St; circ.touch(); }   // cualquier toque del usuario: reinicia inactividad y avisa al ciclo de sueno
+void wake(uint32_t) { touched(); if (curX == X_SLEEP || curX == X_DIMSLEEP) setExpr(X_AWAKE); }
 bool isAsleep() { return curX == X_SLEEP || curX == X_DIMSLEEP; }
 // la identidad de la criatura sale SOLO de la semilla (la misma semilla guardada = la misma criatura, al nacer y al reiniciar)
 static void creatureFromSeed(uint32_t s) {
@@ -926,29 +946,37 @@ static void creatureFromSeed(uint32_t s) {
   fresh(true);
   for (int i = 0; i < 2; i++) { SEye& e = eyes[i]; e.bk = e.k = i ? Rr(120, 145) : Rr(105, 125); e.bd = e.d = i ? Rr(8.5f, 10) : Rr(7.5f, 9); e.kp = i ? Rr(170, 215) : Rr(190, 240); e.gene = Rr(.9f, 1.1f); e.ph = Rr(0, 6.3f); }
   rng = keep ^ (s >> 3);
+  circ.configure(cr.sleepy, cr.energy, cr.grumpy, s);   // horario nocturno propio (no usa rng)
 }
-void evNewCreature(uint32_t now, uint32_t seed) { (void)now; creatureFromSeed(seed); setPose(0, PO_REST); setPose(1, PO_REST); }
-void evBirth(uint32_t now, int v) { (void)now; (void)v; lastActivityS = St; for (int i = 0; i < NPARTS; i++) parts[i].on = false; introInit(); introT = 0; }   // primero la intro KIRO y luego el nacimiento
+void evNewCreature(uint32_t now, uint32_t seed) { (void)now; creatureFromSeed(seed); circ.resetState(); setPose(0, PO_REST); setPose(1, PO_REST); }
+// ---- ciclo circadiano: API para el .ino (ver docs/ingenieria/05-comportamiento-circadiano.md) ----
+// circSetTime: llamar ~1 vez por segundo (o cada cuadro) con el segundo del dia local 0..86399 y si la hora es confiable.
+void circSetTime(uint32_t secOfDay, bool trusted) { circTod = (float)(secOfDay % 86400u); circTrust = trusted; }
+// circCatchUp: tras un periodo sin llamar a coreFrame (pantalla apagada de noche, dormant/reinicio con el reloj corriendo)
+void circCatchUp(float elapsedS, uint32_t secOfDay, bool trusted) { circSetTime(secOfDay, trusted); circ.step(elapsedS, circTod, trusted); }
+// true = la pantalla puede apagarse (sueno profundo nocturno). Se enciende sola al tocar un boton o al acercarse la hora de despertar.
+bool circDisplayOff() { return circ.active && circ.wantDisplayOff && (curX == X_SLEEP || curX == X_DIMSLEEP); }
+void evBirth(uint32_t now, int v) { (void)now; (void)v; touched(); for (int i = 0; i < NPARTS; i++) parts[i].on = false; introInit(); introT = 0; }   // primero la intro KIRO y luego el nacimiento
 static bool busy() { return birthVar >= 0 || introT >= 0; }
-void evSet(uint8_t x, uint32_t now, uint16_t dur) { (void)now; (void)dur; if (busy()) return; lastActivityS = St; E.usb = false; E.holdPet = 0; static const uint8_t M[9] = {X_AWAKE, X_CURIOUS, X_HAPPY, X_SAD, X_ANGRY, X_LOVE, X_SURPRISE, X_SMUG, X_ANXIOUS}; setExpr(M[(x ? x - 1 : 0) % 9]); }
-void evNextExpr(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; E.usb = false; int n = curX + 1; if (n == X_BIRTH) n++; if (n >= NEXPR) n = 0; setExpr(n); }
+void evSet(uint8_t x, uint32_t now, uint16_t dur) { (void)now; (void)dur; if (busy()) return; touched(); E.usb = false; E.holdPet = 0; static const uint8_t M[9] = {X_AWAKE, X_CURIOUS, X_HAPPY, X_SAD, X_ANGRY, X_LOVE, X_SURPRISE, X_SMUG, X_ANXIOUS}; setExpr(M[(x ? x - 1 : 0) % 9]); }
+void evNextExpr(uint32_t now) { (void)now; if (busy()) return; touched(); E.usb = false; int n = curX + 1; if (n == X_BIRTH) n++; if (n >= NEXPR) n = 0; setExpr(n); }
 void evTheme(uint32_t now) { (void)now; if (busy()) return; fresh(false); setPose(0, PO_REST); setPose(1, PO_REST); }
-void evPoke(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_CURIOUS); }
-void evWink() { if (busy()) return; lastActivityS = St; setExpr(X_WINK); }
-void evPlay(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_HYPE); }
+void evPoke(uint32_t now) { (void)now; if (busy()) return; touched(); setExpr(X_CURIOUS); }
+void evWink() { if (busy()) return; touched(); setExpr(X_WINK); }
+void evPlay(uint32_t now) { (void)now; if (busy()) return; touched(); setExpr(X_HYPE); }
 // cargador recien conectado: UNA reaccion (ojos electricos) y vuelve solo a despierto
-void evPlug(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; E.usb = false; setExpr(X_ELECTRIC); E.bolt = true; }
+void evPlug(uint32_t now) { (void)now; if (busy()) return; touched(); E.usb = false; setExpr(X_ELECTRIC); E.bolt = true; }
 // cargador recien desconectado: UNA reaccion (sorprendido) y vuelve solo a despierto
-void evUnplug(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; E.usb = false; setExpr(X_SURPRISE); }
-void evUsb(uint32_t now, bool on) { (void)now; if (busy()) return; lastActivityS = St; E.usb = on; if (on) setExpr(X_ELECTRIC); else if (curX == X_CHARGING || curX == X_ELECTRIC) setExpr(X_AWAKE); }
-void evLoud(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_ANXIOUS); }
-void evShake(uint32_t now, bool strong) { (void)now; if (busy()) return; lastActivityS = St; setExpr(strong ? X_ANGRY : X_DIZZY); }
-void evFlick(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_SAD); }
-void evCold(uint32_t now, bool on) { (void)now; if (busy()) return; lastActivityS = St; if (on) setExpr(X_COLD); else if (curX == X_COLD) setExpr(X_AWAKE); }
-void evThumbs(uint32_t now) { (void)now; if (busy()) return; lastActivityS = St; setExpr(X_BATCHECK); }
-void evPet(uint32_t now, bool on) { (void)now; if (busy()) return; lastActivityS = St; if (on) { if (curX != X_LOVE) setExpr(X_LOVE); E.holdPet = 1; } else if (curX == X_LOVE) { E.holdPet = 0; E.ex = St - XDUR[X_LOVE] + 0.9f; } }
+void evUnplug(uint32_t now) { (void)now; if (busy()) return; touched(); E.usb = false; setExpr(X_SURPRISE); }
+void evUsb(uint32_t now, bool on) { (void)now; if (busy()) return; touched(); E.usb = on; if (on) setExpr(X_ELECTRIC); else if (curX == X_CHARGING || curX == X_ELECTRIC) setExpr(X_AWAKE); }
+void evLoud(uint32_t now) { (void)now; if (busy()) return; touched(); setExpr(X_ANXIOUS); }
+void evShake(uint32_t now, bool strong) { (void)now; if (busy()) return; touched(); setExpr(strong ? X_ANGRY : X_DIZZY); }
+void evFlick(uint32_t now) { (void)now; if (busy()) return; touched(); setExpr(X_SAD); }
+void evCold(uint32_t now, bool on) { (void)now; if (busy()) return; touched(); if (on) setExpr(X_COLD); else if (curX == X_COLD) setExpr(X_AWAKE); }
+void evThumbs(uint32_t now) { (void)now; if (busy()) return; touched(); setExpr(X_BATCHECK); }
+void evPet(uint32_t now, bool on) { (void)now; if (busy()) return; touched(); if (on) { if (curX != X_LOVE) setExpr(X_LOVE); E.holdPet = 1; } else if (curX == X_LOVE) { E.holdPet = 0; E.ex = St - XDUR[X_LOVE] + 0.9f; } }
 void evEmotion(uint32_t now) {
-  (void)now; if (busy()) return; lastActivityS = St;
+  (void)now; if (busy()) return; touched();
   static const uint8_t EMO[17] = {X_CURIOUS, X_HAPPY, X_LOVE, X_SURPRISE, X_SMUG, X_HYPE, X_FULL, X_PANT, X_ANGRY, X_SAD, X_ANXIOUS, X_COLD, X_DIZZY, X_YAWN, X_LOWBAT, X_WINK, X_ELECTRIC};
   static uint8_t idx = 0; if (isAsleep()) { setExpr(X_AWAKE); return; }
   int x = EMO[idx % 17]; idx = (idx + 1) % 17; E.usb = false; E.wasSleepy = false; setExpr(x);
