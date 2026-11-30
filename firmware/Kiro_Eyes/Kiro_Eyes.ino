@@ -342,8 +342,8 @@ void pollButtons(uint32_t now) {
   if (!bGreen.down) { if (!greenHighSince) greenHighSince = now ? now : 1; if (now - greenHighSince > 1500) greenArmed = true; }
   else { greenHighSince = 0; }
   (void)greenArmed; bGreen.down = false; rel[1] = false;   // BOTON VERDE DESACTIVADO (falsos): sin amor y sin renacer por verde
-  { static uint32_t bt[5]; static uint8_t bn = 0;   // 5 pulsaciones azules muy rapidas (<3 s) = renacer
-    if (rel[0] && !bBlue.longDone) { bt[bn % 5] = now; bn++; if (bn >= 5 && now - bt[bn % 5] < 3000) { bn = 0; doRebirth(now); rel[0] = false; } } }
+  { static uint32_t bt[8]; static uint8_t bn = 0;   // 8 pulsaciones azules muy rapidas (<4 s) = renacer
+    if (rel[0] && !bBlue.longDone) { bt[bn % 8] = now; bn++; if (bn >= 8 && now - bt[bn % 8] < 4000) { bn = 0; doRebirth(now); rel[0] = false; } } }
   // verde = acariciar (mientras se mantiene); azul corto = emocion por un momento; azul largo = ver bateria
   if (bGreen.down) {
     evPet(now, true);
