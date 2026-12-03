@@ -16,3 +16,4 @@
 ## Grabaciones y observaciones
 - Modo vivo agregado (cadenas de animaciones, humor por insistencia, vida propia, miradas, rebotes). Al hacerlo no había grabaciones guiadas guardadas.
 - 2026-12-03 (tarde): pantalla negra/trabada. SCL (J1 p5) llego a hundirse a 0.7 V con la pantalla soldada (dos pantallas). Sin pantalla, banco de 5 rondas OK (3.294 V, cuadrada 1.640-1.646 V, Q1 corta). Kiro_Eyes: SPI 12.5 MHz, lineas a 12 mA, redibujo cada 1 s. Sigue: soldar pantalla.
+- 2026-12-03: pantalla nueva funcionando. Modo vivo portado a Kiro_Eyes (Accel.h): inercia al borde, cadenas, humor, tomar/dejar, posturas, vida propia; SPI 25 MHz, redibujo cada 4 s. Basado en umbrales ajustados (fuerte 1.2 en placa); sin grabaciones guiadas. Estable 75 s por serial; falta validacion visual.

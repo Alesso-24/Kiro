@@ -56,7 +56,7 @@
 #define BTN_BLUE 0
 #define BTN_GREEN 1
 #endif
-uint32_t spiHz = 12500000UL;   // 12.5 MHz: las soldaduras a mano de J1 corrompian datos a 25-41.7 MHz. Serial "f" lo cambia en vivo.
+uint32_t spiHz = 25000000UL;   // 25 MHz con lineas a 12 mA (J1 verificado 2026-12-03). Si salen datos corruptos: 12500000. Serial "f" lo cambia en vivo.
 #define FRAME_US 16667UL  // objetivo 60 fps
 
 #include "EyesCore.h"
@@ -591,6 +591,7 @@ void loop() {
   if (now - lastClk >= 1000) { lastClk = now; gClock.tick(); circSetTime(gClock.secondOfDay(), gClock.confidence() != kclock::DESCONOCIDA); }
   if (bootMsg[0] && bootPrints < 3 && now > 1500UL + bootPrints * 700UL) { Serial.println(bootMsg); bootPrints++; }
 
+  vivoFrame();                                         // modo vivo: cadenas de animaciones y ojos con inercia
   coreFrame(now, dtm);
   { bool wantOff = circDisplayOff();   // sueno profundo nocturno: apagar la pantalla (y dormir si no hay USB)
     if (wantOff && !nightSleepNow) enterNightMode();
@@ -601,7 +602,7 @@ void loop() {
 
   // enviar solo las filas que de verdad cambiaron respecto al cuadro anterior (fb vs shown): menos datos por SPI = mas fps y menos rasgado
   int y0 = H, y1 = -1;
-  { static uint32_t tFull = 0; if (now - tFull > 1000) { tFull = now; forceFull = true; } }   // redibujo completo cada segundo: borra datos corruptos
+  { static uint32_t tFull = 0; if (now - tFull > 4000) { tFull = now; forceFull = true; } }   // redibujo completo cada 4 s: borra datos corruptos
   if (forceFull || fullAlways) { y0 = 0; y1 = H - 1; forceFull = false; }
   else for (int y = 0; y < H; y++) {
     const uint32_t* pa = (const uint32_t*)(fb + y * W); const uint32_t* pb = (const uint32_t*)(shown + y * W);
