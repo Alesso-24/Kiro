@@ -15,3 +15,4 @@
 
 ## Grabaciones y observaciones
 - Modo vivo agregado (cadenas de animaciones, humor por insistencia, vida propia, miradas, rebotes). Al hacerlo no había grabaciones guiadas guardadas.
+- 2026-12-03 (tarde): pantalla negra/trabada. SCL (J1 p5) llego a hundirse a 0.7 V con la pantalla soldada (dos pantallas). Sin pantalla, banco de 5 rondas OK (3.294 V, cuadrada 1.640-1.646 V, Q1 corta). Kiro_Eyes: SPI 12.5 MHz, lineas a 12 mA, redibujo cada 1 s. Sigue: soldar pantalla.
