@@ -1,58 +1,131 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Kiro con movimiento</title>
+<title>Kiro · estudio de movimiento</title>
 <style>
-html,body{margin:0;height:100%;background:#0b0b0d;color:#9a9aa6;font:14px system-ui,sans-serif;overflow:hidden}
-iframe{border:0;width:100%;height:calc(100% - 74px);display:block}
-footer{height:74px;text-align:center;line-height:1.6}
-b{color:#fff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0b0b0d;color:#b4b4c0;font:14px system-ui,sans-serif}
+body{display:grid;grid-template-columns:minmax(320px,42%) 1fr;overflow:hidden}
+#izq{display:flex;flex-direction:column;border-right:1px solid #222228;min-height:0}
+iframe{border:0;width:100%;flex:1;min-height:200px}
+#info{padding:8px 14px;border-top:1px solid #222228}
+#est{color:#fff;font-weight:600;font-size:16px}
+canvas{width:100%;height:90px;background:#121216;border-radius:6px;display:block;margin:6px 0}
+#log{height:86px;overflow:auto;font-size:12px;color:#8a8a98}
+#der{overflow:auto;padding:0 16px 40px}
+nav{position:sticky;top:0;background:#0b0b0d;padding:12px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:2;align-items:center}
+button,select,input[type=text]{background:#1c1c22;color:#eee;border:1px solid #33333c;border-radius:7px;padding:6px 11px;font:inherit}
+button{cursor:pointer}button:hover{border-color:#666}button.on{background:#4de3ff;color:#04161c;border-color:#4de3ff}
+button.rec{background:#ff5a4d;color:#fff;border-color:#ff5a4d}
+.card{background:#141419;border:1px solid #24242c;border-radius:10px;padding:12px;margin-bottom:10px}
+.card.hit{border-color:#4de3ff;box-shadow:0 0 0 1px #4de3ff}
+.card h3{margin:0 0 8px;color:#fff;font-size:15px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.row{display:flex;gap:10px;align-items:center;margin:7px 0;flex-wrap:wrap}
+.row>label{min-width:190px}
+input[type=range]{flex:1;min-width:140px;accent-color:#4de3ff}
+.num{min-width:52px;text-align:right;color:#fff;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:9px;background:#22222a;border-radius:5px;overflow:hidden;margin:6px 0}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#8dff6a}.bar b{position:absolute;top:0;bottom:0;width:2px;background:#ff5a4d}.bar s{position:absolute;top:0;bottom:0;width:2px;background:#ffe14d}
+small{color:#82828f}
 </style>
-<iframe id="k" src="kiro_embed.html"></iframe>
-<footer><div><b id="est">conectando…</b> <span id="val"></span></div>
-<div>C = esta es la posición normal · X / Y = invertir mirada · S = intercambiar ejes</div></footer>
+<div id="izq">
+  <iframe id="k" src="kiro_embed.html"></iframe>
+  <div id="info"><div id="est">conectando…</div><small id="val"></small>
+    <canvas id="g" width="600" height="90"></canvas><small>verde = energía (agitar) · gris = pico instantáneo</small>
+    <div id="log"></div></div>
+</div>
+<div id="der">
+  <nav><button data-tab="reac" class="on">Reacciones</button><button data-tab="prop">Mis gestos</button><button data-tab="gen">Mirada y reposo</button>
+    <button id="cal">Calibrar posición (quieta)</button><button id="reset">Restaurar fábrica</button><small id="guardado"></small></nav>
+  <section id="reac"><p><small>Barra verde = lo que mide ahora · línea amarilla = tu máximo de los últimos 4 s · línea roja = umbral. Se activa cuando el verde pasa el rojo. Umbral más bajo = más sensible.</small></p></section>
+  <section id="prop" hidden></section>
+  <section id="gen" hidden></section>
+</div>
+<script src="movimiento.js"></script>
 <script>
-const k=document.getElementById('k'),est=document.getElementById('est'),val=document.getElementById('val');
+const $=id=>document.getElementById(id),k=$('k');
+let cfg=Mov.defaults(),motor,ANIMS=[],peaks={},hist=[],shown='',untilUI=0,rec=null,saveT=0,lastSeg=null;
 const say=m=>k.contentWindow.postMessage(m,'*');
-const cfg=Object.assign({ix:1,iy:1,sw:false},JSON.parse(localStorage.getItem('kiroMov')||'{}'));
-let base=null,cal=[],lp=null,energy=0,cur='',until=0,prio=0,lastMove=performance.now(),spikes=0,spikeAt=0,flipAt=0,fall=0,swings=[],side=0;
-function show(id,ms,p,label){const t=performance.now();if(t<until&&p<prio)return;until=t+ms;prio=p;if(cur!==id){cur=id;say({t:'expr',id})}est.textContent=label}
-function calibrate(){base=null;cal=[];est.textContent='calibrando, deja la placa quieta…'}
-function sample(a){
-  const t=performance.now();
-  if(!lp)lp=a.slice();
-  if(!base){cal.push(a);lp=a.slice();if(cal.length>=50){base=[0,1,2].map(i=>cal.reduce((s,v)=>s+v[i],0)/cal.length);lastMove=t;until=0;show('despierto',0,0,'despierta')}return}
-  const d=Math.hypot(a[0]-lp[0],a[1]-lp[1],a[2]-lp[2]),mag=Math.hypot(...a);
-  lp=lp.map((v,i)=>v+(a[i]-v)*.12);
-  energy=energy*.92+d*.08;
-  // mirada: hacia donde se inclina respecto a la posicion normal
-  let x=lp[0]-base[0],y=lp[1]-base[1];if(cfg.sw)[x,y]=[y,x];
-  const cl=v=>Math.max(-1,Math.min(1,v*1.8));say({t:'mouse',x:cl(x)*cfg.ix,y:cl(y)*cfg.iy});
-  if(d>.06){const slept=cur==='dormido'||cur==='bostezo';lastMove=t;if(slept){until=0;show('sorprendido',1500,1,'se despertó')}}
-  // balanceo suave de lado a lado
-  const s=x>.22?1:x<-.22?-1:0;if(s&&s!==side){side=s;swings.push(t)}
-  swings=swings.filter(q=>t-q<3500);
-  // golpecito: pico corto partiendo de estar quieta
-  if(d>.45&&energy<.1&&!spikeAt){spikeAt=t;spikes=0}
-  if(spikeAt){if(d>.35)spikes++;if(t-spikeAt>300){if(spikes<=6&&energy<.2)show('sorprendido',1800,2,'¡un golpecito!');spikeAt=0}}
-  fall=mag<.35?fall+1:0;
-  const dot=(lp[0]*base[0]+lp[1]*base[1]+lp[2]*base[2])/(Math.hypot(...lp)*Math.hypot(...base)||1);
-  if(dot<-.6){if(!flipAt)flipAt=t}else flipAt=0;
-  if(fall>=5)show('ansioso',2500,5,'¡se cae!');
-  else if(energy>.85)show('enojado',3500,4,'sacudida fuerte: se enojó');
-  else if(energy>.32&&!spikeAt)show('mareado',2800,3,'la agitaste: mareada');
-  else if(flipAt&&t-flipAt>700)show('triste',900,3,'de cabeza');
-  else if(swings.length>=4&&energy<.25){show('feliz',2500,2,'la meces: feliz');swings=[]}
-  if(t>until){
-    const q=t-lastMove;
-    if(q>34000)show('dormido',600,0,'dormida (muévela)');
-    else if(q>30000)show('bostezo',600,0,'bostezo');
-    else show('despierto',0,0,'despierta');
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{localStorage.setItem('kiroMov2',JSON.stringify(cfg));fetch('/config',{method:'POST',body:JSON.stringify(cfg)}).then(r=>$('guardado').textContent=r.ok?'guardado ✓':'sin guardar').catch(()=>$('guardado').textContent='sin guardar')},400)}
+function merge(c){const d=Mov.defaults();if(!c)return d;for(const id in d.gestos)Object.assign(d.gestos[id],c.gestos&&c.gestos[id]);Object.assign(d.general,c.general);d.propios=c.propios||[];d.base=c.base||null;return d}
+function show(anim){if(anim!==shown){shown=anim;say({t:'expr',id:anim})}}
+function log(t){$('log').prepend(el('div',{textContent:new Date().toLocaleTimeString()+'  '+t}))}
+function selAnim(obj,key){const s=el('select');for(const[id,n]of ANIMS)s.append(el('option',{value:id,textContent:n}));s.value=obj[key];s.onchange=()=>{obj[key]=s.value;shown='';show(s.value);untilUI=performance.now()+2500;save()};return s}
+function slider(txt,obj,key,min,max,step,after){const r=el('input',{type:'range',min,max,step,value:obj[key]}),n=el('span',{className:'num',textContent:obj[key]});r.value=obj[key];r.oninput=()=>{obj[key]=+r.value;n.textContent=r.value;after&&after();save()};const row=el('div',{className:'row'},el('label',{textContent:txt}),r,n);row.range=r;row.num=n;return row}
+function check(obj,key,txt){const c=el('input',{type:'checkbox',checked:!!obj[key]});c.onchange=()=>{obj[key]=c.checked;save()};return el('label',{},c,' '+txt)}
+const probar=(get)=>{const b=el('button',{textContent:'▶ ver'});b.onclick=()=>{shown='';show(get());untilUI=performance.now()+3000};return b};
+const bars={},cards={};
+function buildReac(){
+  const s=$('reac');s.querySelectorAll('.card').forEach(e=>e.remove());
+  for(const b of Mov.BASE){
+    const c=cfg.gestos[b.id],bar=el('div',{className:'bar'}),i=el('i'),p=el('s'),u=el('b');bar.append(i,p,u);
+    const mark=()=>u.style.left=((c.umbral-0)/b.max*100)+'%';
+    const th=slider('Umbral (sensibilidad)',c,'umbral',b.min,b.max,b.max>10?1:.01,mark);mark();
+    const usar=el('button',{textContent:'Usar mi pico'});usar.title='Pone el umbral al 80 % del máximo que acabas de hacer';
+    usar.onclick=()=>{const v=peaks[b.medida];if(!v)return;c.umbral=+Math.max(b.min,Math.min(b.max,v*.8)).toFixed(b.max>10?0:2);th.range.value=c.umbral;th.num.textContent=c.umbral;mark();save();log(b.nombre+': umbral = '+c.umbral)};
+    const card=el('div',{className:'card'},el('h3',{},check(c,'on',''),b.nombre),bar,th,
+      ...(b.extraN?[slider(b.extraN,c,'extra',b.emin,b.emax,b.estep||.01)]:[]),
+      el('div',{className:'row'},el('label',{textContent:'Animación'}),selAnim(c,'anim'),probar(()=>c.anim),usar),
+      slider('Duración (s)',c,'seg',.5,8,.1),slider('Espera antes de repetir (s)',c,'espera',0,10,.1),slider('Prioridad (gana la mayor)',c,'prio',1,6,1));
+    s.append(card);bars[b.id]={i,p,max:b.max,medida:b.medida};cards[b.id]=card;
   }
-  val.textContent=`x ${a[0].toFixed(2)}  y ${a[1].toFixed(2)}  z ${a[2].toFixed(2)} g`;
 }
-k.addEventListener('load',()=>{
-  say({t:'expr',id:'despierto'});calibrate();
-  new EventSource('/imu').onmessage=e=>{const p=e.data.split(' ');if(p[0]==='A')sample(p.slice(1).map(Number));else{est.textContent=e.data.slice(2);val.textContent=''}};
-});
-addEventListener('keydown',e=>{const c=e.key.toLowerCase();if(c==='c')calibrate();if(c==='x')cfg.ix*=-1;if(c==='y')cfg.iy*=-1;if(c==='s')cfg.sw=!cfg.sw;localStorage.setItem('kiroMov',JSON.stringify(cfg))});
+function buildProp(){
+  const s=$('prop');s.textContent='';
+  const nombre=el('input',{type:'text',placeholder:'nombre del gesto'}),add=el('button',{textContent:'+ Crear gesto'});
+  add.onclick=()=>{const id='p'+Date.now();cfg.propios.push({id,nombre:nombre.value.trim()||'Gesto '+(cfg.propios.length+1),on:true,anim:'amor',seg:2.5,prio:6,tol:cfg.general.tolerancia,muestras:[]});save();buildProp()};
+  s.append(el('div',{className:'card'},el('h3',{textContent:'Grabar movimientos propios'}),el('p',{innerHTML:'<small>1) Crea el gesto. 2) Pulsa <b>Grabar repetición</b>, haz el movimiento y quédate quieta: se guarda solo. Repítelo 3 a 5 veces. 3) Hazlo libremente: abajo ves qué tan parecido salió (menor = más parecido). Se activa si queda bajo la tolerancia.</small>'}),el('div',{className:'row'},nombre,add),el('div',{id:'ultimo'},el('small',{textContent:'Último movimiento: ninguno todavía'}))));
+  for(const g of cfg.propios){
+    const gb=el('button',{textContent:rec===g?'Grabando… haz el gesto':'● Grabar repetición',className:rec===g?'rec':''});
+    gb.onclick=()=>{rec=rec===g?null:g;motor.grabando(!!rec);buildProp()};
+    const borrarR=el('button',{textContent:'Quitar última'});borrarR.onclick=()=>{g.muestras.pop();save();buildProp()};
+    const del=el('button',{textContent:'Eliminar gesto'});del.onclick=()=>{if(del.dataset.ok){cfg.propios.splice(cfg.propios.indexOf(g),1);if(rec===g){rec=null;motor.grabando(false)}save();buildProp()}else{del.dataset.ok=1;del.textContent='Pulsa otra vez para eliminar'}};
+    let consejo='';if(g.muestras.length>1){const ds=[];for(let a=0;a<g.muestras.length;a++){const o=g.muestras.filter((_,j)=>j!==a);ds.push(Math.min(...o.map(q=>Mov.distancia(g.muestras[a],q))))}consejo=`Tus repeticiones difieren entre ${Math.min(...ds).toFixed(2)} y ${Math.max(...ds).toFixed(2)} · tolerancia sugerida ${(Math.max(...ds)*1.15).toFixed(2)}`}
+    const rep=g.muestras.map((m,j)=>`#${j+1}: ${m.dur.toFixed(1)} s, pico ${m.pico.toFixed(2)} g`).join(' · ')||'sin repeticiones';
+    const card=el('div',{className:'card'},el('h3',{},check(g,'on',''),g.nombre,el('small',{textContent:g.muestras.length+' repeticiones'})),el('div',{className:'row'},gb,borrarR,del),el('p',{},el('small',{textContent:rep}),el('br'),el('small',{textContent:consejo})),
+      slider('Tolerancia (mayor = más fácil)',g,'tol',.1,1.5,.01),el('div',{className:'row'},el('label',{textContent:'Animación'}),selAnim(g,'anim'),probar(()=>g.anim)),slider('Duración (s)',g,'seg',.5,8,.1),slider('Prioridad',g,'prio',1,6,1));
+    s.append(card);cards[g.id]=card;
+  }
+}
+function buildGen(){
+  const s=$('gen'),G=cfg.general;s.textContent='';
+  const row=(t,key)=>el('div',{className:'row'},el('label',{textContent:t}),selAnim(G,key),probar(()=>G[key]));
+  s.append(el('div',{className:'card'},el('h3',{textContent:'Mirada (sigue la inclinación)'}),slider('Fuerza de la mirada',G,'mirada',0,5,.1),slider('Suavizado (menor = más lento)',G,'suavizado',.02,.5,.01),
+    el('div',{className:'row'},...[['ix','Invertir izquierda/derecha'],['iy','Invertir arriba/abajo']].map(([key,t])=>{const c=el('input',{type:'checkbox',checked:G[key]<0});c.onchange=()=>{G[key]=c.checked?-1:1;save()};return el('label',{},c,' '+t)}),check(G,'sw','Intercambiar ejes'))),
+  el('div',{className:'card'},el('h3',{textContent:'Reposo y sueño'}),row('Animación normal','reposo'),slider('Movimiento mínimo que cuenta (g)',G,'mover',.02,.4,.01),slider('Bosteza tras (s quieta)',G,'bostezoS',5,180,1),row('Animación de bostezo','animBostezo'),slider('Se duerme tras (s quieta)',G,'dormirS',6,240,1),row('Animación dormida','animDormir'),row('Al despertar','animDespertar')));
+}
+function build(){buildReac();buildProp();buildGen()}
+function draw(m){hist.push([m.pico,m.energia]);if(hist.length>300)hist.shift();const c=$('g').getContext('2d');c.clearRect(0,0,600,90);for(const[j,col]of[[0,'#555562'],[1,'#8dff6a']]){c.strokeStyle=col;c.beginPath();hist.forEach((h,i)=>{const y=88-Math.min(1,h[j]/1.5)*86;i?c.lineTo(i*2,y):c.moveTo(0,y)});c.stroke()}}
+let frames=[],n=0;
+function sample(a){
+  if(a.length!==3||a.some(v=>!isFinite(v)))return;
+  const r=motor.muestra(a),now=performance.now();
+  if(r.calibrando){$('est').textContent='calibrando: déjala quieta 1 segundo…';return}
+  const m=r.m;
+  frames.push([now,m]);while(frames.length&&now-frames[0][0]>4000)frames.shift();
+  for(const key in m)if(typeof m[key]==='number')peaks[key]=0;
+  for(const[,f]of frames)for(const key in peaks)if(f[key]>peaks[key])peaks[key]=f[key];
+  const cl=v=>Math.max(-1,Math.min(1,v*cfg.general.mirada));say({t:'mouse',x:cl(r.x),y:cl(r.y)});
+  for(const e of r.ev){shown='';show(e.anim);untilUI=now+e.ms;$('est').textContent=e.nombre+' → '+(ANIMS.find(q=>q[0]===e.anim)||[0,e.anim])[1];log(e.nombre);const c=cards[e.id];if(c){c.classList.add('hit');setTimeout(()=>c.classList.remove('hit'),900)}}
+  if(!r.ev.length&&now>untilUI&&m.reposo){show(m.reposo);$('est').textContent=m.reposo===cfg.general.animDormir?'dormida (muévela)':'en reposo'}
+  for(const sg of r.segmentos){
+    lastSeg=sg;
+    if(rec){rec.muestras.push({s:sg.s,dur:sg.dur,pico:sg.pico});log(`grabado "${rec.nombre}" #${rec.muestras.length}: ${sg.dur.toFixed(1)} s, pico ${sg.pico.toFixed(2)} g`);rec=null;motor.grabando(false);save();buildProp()}
+    const u=$('ultimo');if(u)u.innerHTML=`<small>Último movimiento: ${sg.dur.toFixed(1)} s, pico ${sg.pico.toFixed(2)} g${sg.dist.length?' · parecido: '+sg.dist.map(q=>`${q.nombre.replace(/[<>&]/g,'')} ${isFinite(q.d)?q.d.toFixed(2):'—'} (límite ${q.tol})${q.d<=q.tol?' ✓':''}`).join(' · '):''}</small>`;
+  }
+  if(++n%3===0){draw(m);for(const id in bars){const b=bars[id];b.i.style.width=Math.min(100,m[b.medida]/b.max*100)+'%';b.p.style.left=Math.min(99,(peaks[b.medida]||0)/b.max*100)+'%'}$('val').textContent=`x ${a[0].toFixed(2)} y ${a[1].toFixed(2)} z ${a[2].toFixed(2)} g · energía ${m.energia.toFixed(2)} · giro ${m.giro.toFixed(0)}° · quieta ${r.quieta.toFixed(0)} s`}
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(q=>q.classList.toggle('on',q===b));for(const id of['reac','prop','gen'])$(id).hidden=id!==b.dataset.tab});
+$('cal').onclick=()=>{motor.calibrar();cfg.base=null;setTimeout(save,2000)};
+$('reset').onclick=e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Pulsa otra vez (borra tus ajustes)';setTimeout(()=>{delete b.dataset.ok;b.textContent='Restaurar fábrica'},3000);return}cfg=Mov.defaults();motor=Mov.crear(cfg);save();build()};
+let started=false;
+async function start(){
+  if(started)return;started=true;
+  // ajusta el lienzo de los ojos al panel (el embebido lo deja descentrado en columnas angostas)
+  k.contentDocument.head.append(Object.assign(k.contentDocument.createElement('style'),{textContent:'html body canvas#c{position:fixed!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(84vw,84vh)!important;height:min(84vw,84vh)!important;margin:0!important}'}));
+  ANIMS=k.contentWindow.eval("Object.entries(EXPS).filter(([i,x])=>!x.birth).map(([i,x])=>[i,x.n])");
+  try{const r=await fetch('/config');cfg=merge(r.ok?await r.json():JSON.parse(localStorage.getItem('kiroMov2')||'null'))}catch(e){cfg=merge(null)}
+  motor=Mov.crear(cfg);build();show('despierto');
+  new EventSource('/imu').onmessage=e=>{const p=e.data.split(' ');if(p[0]==='A')sample(p.slice(1).map(Number));else $('est').textContent=e.data.slice(2)};
+}
+k.addEventListener('load',start);if(k.contentDocument&&k.contentDocument.readyState==='complete'&&k.contentWindow.location.href!=='about:blank')start();
 </script>

@@ -1,12 +1,13 @@
 """Ojos de Kiro en la PC que reaccionan al movimiento de la placa.
 Lee "A x y z" del sketch firmware/Kiro_Acel_Stream, sirve la carpeta estudio/ y reenvia los datos a la pagina.
 Uso: python herramientas/serial/ojos_movimiento.py   (opcion --sin-navegador)"""
-import functools, http.server, os, pathlib, subprocess, sys, threading, time, webbrowser
+import functools, http.server, json, os, pathlib, subprocess, sys, threading, time, webbrowser
 import serial
 from serial.tools import list_ports
 
 PUERTO_WEB = 8765
 ESTUDIO = pathlib.Path(__file__).resolve().parents[2] / 'estudio'
+AJUSTES = ESTUDIO / 'mov_ajustes.json'   # umbrales, animaciones y gestos grabados
 ultimo = {'n': 0, 'linea': 'E buscando la placa'}
 cond = threading.Condition()
 
@@ -39,12 +40,38 @@ class Web(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', 0))
+        # solo la propia pagina puede escribir los ajustes
+        origen = self.headers.get('Origin', '')
+        if self.path != '/config' or not 0 < n < 2_000_000 or origen != f'http://127.0.0.1:{PUERTO_WEB}':
+            self.send_error(403); return
+        try:
+            datos = json.loads(self.rfile.read(n))
+        except ValueError:
+            self.send_error(400); return
+        AJUSTES.write_text(json.dumps(datos, ensure_ascii=False), encoding='utf-8')
+        self.send_response(204)
+        self.end_headers()
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def do_GET(self):
+        if self.path == '/config':
+            if not AJUSTES.exists():
+                self.send_error(404); return
+            cuerpo = AJUSTES.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo); return
         if self.path != '/imu':
             return super().do_GET()
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
-        self.send_header('Cache-Control', 'no-cache')
         self.end_headers()
         visto = -1
         try:
