@@ -60,6 +60,7 @@ uint32_t spiHz = 41700000UL;   // con CPU a 250 MHz: 25 / 31 / 42 / 62 MHz posib
 #define FRAME_US 16667UL  // objetivo 60 fps
 
 #include "EyesCore.h"
+#include "Accel.h"
 
 Adafruit_GC9A01A tft(&SPI, PIN_DC, PIN_CS, PIN_RST);
 static uint16_t bufA[W * H] __attribute__((aligned(4)));
@@ -205,7 +206,7 @@ static uint32_t nightInterval() { // segundos hasta la proxima revision: cada 15
   if (s < 30.0f) s = 30.0f;
   return (uint32_t)s;
 }
-static void displaySleepCmds() {  // pantalla fuera: DISPOFF + SLPIN, Q1 corta la energia, lineas a bajo (sin energia no deben empujar corriente)
+static void displaySleepCmds() { imuOff();   // pantalla fuera: DISPOFF + SLPIN, Q1 corta la energia, lineas a bajo (sin energia no deben empujar corriente)
   pushWait();
   tft.sendCommand(0x28);
   tft.sendCommand(0x10);
@@ -590,6 +591,7 @@ void loop() {
   { bool wantOff = circDisplayOff();   // sueno profundo nocturno: apagar la pantalla (y dormir si no hay USB)
     if (wantOff && !nightSleepNow) enterNightMode();
     else if (!wantOff && nightSleepNow) exitNightMode(); }
+  if (!nightSleepNow) imuPoll(now);                    // acelerometro: reaccion al movimiento y datos para el visor
   if (nightSleepNow) { delay(60); return; }   // con USB: pantalla apagada y a bajo ritmo, sin enviar cuadros
   uint32_t tr = micros() - ts;
 
