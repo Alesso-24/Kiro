@@ -101,7 +101,7 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - **Antes de subir firmware a la PCB**: DC->D2, sin RST, DISP_PWR=D3, boton verde->D9 (hoy D7 choca con INT2), VBAT_ADC=D0. Ver docs/07 y docs/09.
 - docs/09-inconsistencias.md lista 14 hallazgos (criticos: D3 != GPIO29, boton verde vs INT2, pines del LIS3DH en las notas, contorno con pestana, BOM/JST).
 
-## DONDE NOS QUEDAMOS (2026-12-02; Alessandro reinicio la PC y retoma el chat)
+## Placa anterior: estado (2026-12-02). Lo vigente esta en «Placa nueva desde cero», mas abajo
 **Firmware (en `main`, PRs #1 y #2 mergeados)**: `Kiro_Eyes` cargado en la placa, 60 fps, criatura **162** guardada. Prioridad = bateria, la hora no importa. Azul 3 s / noche sin USB / **20 min sin actividad y sin USB** = apagado **DORMANT** (`dormantUntilBlue()`, despierta con azul, criatura conservada). Reposo profundo POWMAN **desactivado** (`KIRO_PSTATE_SLEEP 0`: colgo la placa en N20/N30; log `docs/ingenieria/06-prueba-nocturna.log.txt`). Boton verde **desactivado** (falsos). Renacer = **8 pulsaciones azules rapidas (<4 s)**; serial `R` tambien. Reloj/circadiano siguen en el codigo (sync `T<epoca>`, `Q`). Portafolio: seccion "Sueno y bateria" desplegada (PR #103, tag `restore/sitio-kiro-sueno-2026-11-29`).
 **Acelerometro (hardware, 2026-11-30 a 12-02)**:
 - Se **desoldo el LIS3DH original** y la fuga de SDA/SCL/D3 desaparecio (SDA/SCL 8-9 MOhm, D7 1.18 MOhm a GND): el chip viejo (o el flux bajo el) era el culpable. Se soldo un chip nuevo de AliExpress **3 veces** (marcaje: punto, `2411`, `C3H`, `DG2C7`; no es el "33" esperado, posible falso): **ninguno responde por I2C** (bus vacio 0x08-0x77), D7 lee 0 (hipotesis: el chip fuerza INT2 a bajo, o fuga). Pinout LIS3DH LGA-16 (vista inferior): 1 Vdd_IO, 4 SCL, 5 GND, 6 SDA, 7 SDO(GND), 8 CS(3V3), 9 INT2, 10 RES(GND), 12 GND, 14 Vdd; en la placa CS/SDO/RES/Vdd_IO ya van a su destino.
@@ -112,6 +112,29 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - Altium: se abrio `C:/Users/Public/Documents/Altium/PCB_TAMAGOCHI_FINAL/PCB_TAMAGOCHI_FINAL.PrjPcb` (Altium quedo en la ventana de License Management); zip del proyecto en `Descargas/Kiro_Altium_PCB_TAMAGOCHI_FINAL.zip`.
 - Otros pendientes: probar a mano apagado/despertar con azul y el auto-apagado de 20 min (sin USB); medir consumo en DORMANT; mAh de la pila; investigar por que el power-state sleep cuelga; animaciones nuevas (docs/ingenieria/05); seccion web del MPU/acelerometro cuando funcione.
 - Regla permanente: documentar cada sesion aqui y en el portafolio.
+
+## Placa nueva desde cero (2026-12-02, en curso) — RETOMAR AQUI
+Alessandro suelda otra PCB Kiro v1: XIAO nueva y pantalla nueva. Se suelda **pieza por pieza**: limpiar con alcohol y cepillo, absorber, secar y medir con su multímetro **Hioki** antes de seguir. Trabaja con cautín (probó aire caliente: "mucho rollo"); temperaturas en °F.
+**Decision (2026-12-02): el LIS3DH SI se va a probar en esta placa** antes de descartarlo (reemplaza la idea previa de "no soldar U2, solo MPU"). El MPU6050 por cables queda como plan B. Consecuencia: **C5 ahora si se suelda** (bypass del LIS3DH).
+
+**XIAO nueva** (RP2350, 2 MB; de fabrica se identificaba `2E8A:000A`): D0-D10 OK suelta (salida, pull-up/down, sin cortos). Cargado `Kiro_Eyes` de `main` (COM5): 60 fps; nacio y guardo criatura 677 (sin pantalla). Le iba a soldar headers hembra (venia sin pines): **sin confirmar si ya lo hizo**; con headers, BAT+/BAT- necesitan cablecitos. Repetir QA despues.
+
+**Soldado y medido** (sin USB ni bateria):
+| Paso | Resultado |
+|---|---|
+| Placa desnuda | 3V3 8 MOhm, D3 ~20, D4 >40, D5 >50 MOhm a GND |
+| R2, R1 4k7 | 3V3-D5 y 3V3-D4 4.6-4.7k; D4-D5 9.35-9.4k |
+| R5 100k | 3V3-D3 97-98.8k (bajaba a 70-87k con flux/humedad; sube al secar) |
+| R3 100k | 98.8k (BAT+-D0) |
+| C2 100n | 0.1 uF |
+| C4 10u | suelto 8 uF; 3V3-GND 8-11 uF segun lectura |
+| C1 100n | suelto 86 nF; J1p7-GND capacitancia inestable 0.15-0.24 uF, ohms deja de subir rapido ~4.6 MOhm (aceptado; **volver a medir tras Q1**; revisar si <1 MOhm) |
+| R4 100k | 99.1k; D0-GND 98.6k; BAT+-GND 198k |
+| C3 100n | 3V3-GND 10.6 uF, sube a ~30 MOhm; D4/D5/D7 sin cortos |
+
+**Pendiente, en orden**: Q1 (BSS84; probar modo diodo rojo J1p7/negro 3V3 0.5-0.8 V, D3-3V3 98k) -> C5 -> **U2 LIS3DH** -> XIAO (USB, escaneo I2C 0x18, WHO_AM_I 0x33) -> pantalla en J1 (verificar orden RST,CS,DC,SDA,SCL,GND,VCC) -> botones J3/J4 -> J2 + pila (verificar polaridad) -> MPU solo si el LIS3DH falla.
+
+**Para descartar el LIS3DH con certeza**: anotar origen/marcaje del chip (LCSC C15134 vs AliExpress `C3H`/`DG2C7`, que fallo 3 veces y puede ser falso); soldar con aire caliente si es posible; medir D4, D5, D7, D3 y 3V3 a GND antes y despues de U2 (valores base arriba); no unir pines 11/INT1 ni NC a GND. La placa anterior tambien: fuga de SDA/SCL/D3 desaparecio al quitar el chip original.
 
 ## Bitácora breve
 - 2026-11-28: **Primer bring-up en la PCB Kiro v1** (XIAO soldada, pantalla soldada después). Firmware `Kiro_Eyes.ino` ahora con `KIRO_PCB 1` (DC=GPIO28, CS=27, sin RST, DISP_PWR=GPIO5 LOW=ON, SCK=2, MOSI=3, botones GPIO0 azul y GPIO4 verde), `KIRO_NO_BTN 0`, `ALLOW_REBIRTH 0` (verde 5 s ya NO renace; serial `R` sí), reconexión en caliente `hotplug=false` (serial `H` activa: corta/da energía con Q1 y reinicializa cada 5 s; `I` reinicia ya). Pantalla se ve bien a 60 fps (Alessandro: "parece funcionar bien"); tuvo un parpadeo antes de soldarla, causa NO confirmada (sospechas: contacto sin soldar, o caída de tensión en Q1 BSS84 si vuelve: probar puente J1 pin1↔pin7).
