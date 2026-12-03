@@ -56,7 +56,7 @@
 #define BTN_BLUE 0
 #define BTN_GREEN 1
 #endif
-uint32_t spiHz = 41700000UL;   // con CPU a 250 MHz: 25 / 31 / 42 / 62 MHz posibles. Serial "f" lo cambia en vivo.
+uint32_t spiHz = 12500000UL;   // 12.5 MHz: las soldaduras a mano de J1 corrompian datos a 25-41.7 MHz. Serial "f" lo cambia en vivo.
 #define FRAME_US 16667UL  // objetivo 60 fps
 
 #include "EyesCore.h"
@@ -119,10 +119,13 @@ void displayPower(bool on) {
   (void)on;
 #endif
 }
+// SCK, MOSI, DC y CS a 12 mA: margen frente a fugas leves en las soldaduras a mano de J1
+static void lineasFuertes() { for (int p : {PIN_SCK, PIN_MOSI, PIN_DC, PIN_CS}) gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_12MA); }
 void displayReinit(bool cycle) {
   pushWait();
   if (cycle) { displayPower(false); delay(120); displayPower(true); delay(40); }
   tft.begin(spiHz);
+  lineasFuertes();
   tft.setRotation(2);
   forceFull = true;     // reenviar el cuadro completo
   reinitDone = true;
@@ -444,7 +447,7 @@ void pollSerial(uint32_t now) {
     else if (c == 'g') evPlay(now);
     else if (c == 'u') { usbOn = !usbOn; evUsb(now, usbOn); }
     else if (c == ' ') evNextExpr(now);
-    else if (c == 'f') { static int fi = 2; const uint32_t F[4] = {25000000UL, 31300000UL, 41700000UL, 62500000UL}; fi = (fi + 1) % 4; spiHz = F[fi]; Serial.printf("SPI %lu Hz\n", (unsigned long)spiHz); }
+    else if (c == 'f') { static int fi = 0; const uint32_t F[4] = {25000000UL, 31300000UL, 41700000UL, 62500000UL}; fi = (fi + 1) % 4; spiHz = F[fi]; Serial.printf("SPI %lu Hz\n", (unsigned long)spiHz); }
     else if (c == '?') Serial.printf("[ID] criatura=%d pupila=%d espejo=%d guardada=%d naciendo=%d\n", G.pal, G.pupil, (int)cr.mir, (int)birthSkip, (int)(birthVar >= 0));
     else if (c == 'b') { userSim = !userSim; simBatt = userSim; Serial.printf("bateria simulada %d\n", (int)simBatt); }
     else if (c == 'C') { boltOff = !boltOff; Serial.printf("rayitos off=%d\n", (int)boltOff); }
@@ -535,6 +538,7 @@ void setup() {
   displayPower(true);   // PCB: encender el display (Q1) antes de inicializarlo
   delay(50);
   tft.begin(spiHz);
+  lineasFuertes();
   tft.setRotation(2);
   tft.fillScreen(0);
   dmaCh = dma_claim_unused_channel(true);
@@ -597,6 +601,7 @@ void loop() {
 
   // enviar solo las filas que de verdad cambiaron respecto al cuadro anterior (fb vs shown): menos datos por SPI = mas fps y menos rasgado
   int y0 = H, y1 = -1;
+  { static uint32_t tFull = 0; if (now - tFull > 1000) { tFull = now; forceFull = true; } }   // redibujo completo cada segundo: borra datos corruptos
   if (forceFull || fullAlways) { y0 = 0; y1 = H - 1; forceFull = false; }
   else for (int y = 0; y < H; y++) {
     const uint32_t* pa = (const uint32_t*)(fb + y * W); const uint32_t* pb = (const uint32_t*)(shown + y * W);
