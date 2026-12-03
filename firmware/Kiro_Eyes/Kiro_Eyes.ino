@@ -56,7 +56,7 @@
 #define BTN_BLUE 0
 #define BTN_GREEN 1
 #endif
-uint32_t spiHz = 25000000UL;   // 25 MHz con lineas a 12 mA (J1 verificado 2026-12-03). Si salen datos corruptos: 12500000. Serial "f" lo cambia en vivo.
+uint32_t spiHz = 25000000UL;   // 25 MHz (pedido 2026-12-03); el vigilante (Salud.h) baja a 12.5 MHz si una linea falla. Serial "f" lo cambia en vivo.
 #define FRAME_US 16667UL  // objetivo 60 fps
 
 #include "EyesCore.h"
@@ -130,6 +130,7 @@ void displayReinit(bool cycle) {
   forceFull = true;     // reenviar el cuadro completo
   reinitDone = true;
 }
+#include "Salud.h"
 
 struct Btn { uint8_t pin; bool down; bool longDone; uint32_t t0; uint32_t lastChg; };
 Btn bBlue = {BTN_BLUE, false, false, 0, 0}, bGreen = {BTN_GREEN, false, false, 0, 0};
@@ -593,6 +594,7 @@ void loop() {
 
   vivoFrame();                                         // modo vivo: cadenas de animaciones y ojos con inercia
   coreFrame(now, dtm);
+  saludDibuja(now);
   { bool wantOff = circDisplayOff();   // sueno profundo nocturno: apagar la pantalla (y dormir si no hay USB)
     if (wantOff && !nightSleepNow) enterNightMode();
     else if (!wantOff && nightSleepNow) exitNightMode(); }
@@ -602,7 +604,7 @@ void loop() {
 
   // enviar solo las filas que de verdad cambiaron respecto al cuadro anterior (fb vs shown): menos datos por SPI = mas fps y menos rasgado
   int y0 = H, y1 = -1;
-  { static uint32_t tFull = 0; if (now - tFull > 4000) { tFull = now; forceFull = true; } }   // redibujo completo cada 4 s: borra datos corruptos
+  { static uint32_t tFull = 0; if (now - tFull > 2000) { tFull = now; forceFull = true; } }   // redibujo completo cada 2 s: borra datos corruptos
   if (forceFull || fullAlways) { y0 = 0; y1 = H - 1; forceFull = false; }
   else for (int y = 0; y < H; y++) {
     const uint32_t* pa = (const uint32_t*)(fb + y * W); const uint32_t* pb = (const uint32_t*)(shown + y * W);
@@ -612,6 +614,7 @@ void loop() {
   }
   uint32_t tw0 = micros();
   pushWait();   // el envio anterior debe haber terminado
+  saludTick(now);                                      // vigila pines, acelerometro y bateria
   uint32_t tw = micros() - tw0;
   uint16_t* t = fb; fb = shown; shown = t;   // 'shown' = recien dibujado
   if (y1 >= y0) pushStart(shown, y0, y1);
