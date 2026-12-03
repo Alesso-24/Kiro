@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kiro con movimiento</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0b0d;color:#9a9aa6;font:14px system-ui,sans-serif;overflow:hidden}
+iframe{border:0;width:100%;height:calc(100% - 74px);display:block}
+footer{height:74px;text-align:center;line-height:1.6}
+b{color:#fff}
+</style>
+<iframe id="k" src="kiro_embed.html"></iframe>
+<footer><div><b id="est">conectando…</b> <span id="val"></span></div>
+<div>C = esta es la posición normal · X / Y = invertir mirada · S = intercambiar ejes</div></footer>
+<script>
+const k=document.getElementById('k'),est=document.getElementById('est'),val=document.getElementById('val');
+const say=m=>k.contentWindow.postMessage(m,'*');
+const cfg=Object.assign({ix:1,iy:1,sw:false},JSON.parse(localStorage.getItem('kiroMov')||'{}'));
+let base=null,cal=[],lp=null,energy=0,cur='',until=0,prio=0,lastMove=performance.now(),spikes=0,spikeAt=0,flipAt=0,fall=0,swings=[],side=0;
+function show(id,ms,p,label){const t=performance.now();if(t<until&&p<prio)return;until=t+ms;prio=p;if(cur!==id){cur=id;say({t:'expr',id})}est.textContent=label}
+function calibrate(){base=null;cal=[];est.textContent='calibrando, deja la placa quieta…'}
+function sample(a){
+  const t=performance.now();
+  if(!lp)lp=a.slice();
+  if(!base){cal.push(a);lp=a.slice();if(cal.length>=50){base=[0,1,2].map(i=>cal.reduce((s,v)=>s+v[i],0)/cal.length);lastMove=t;until=0;show('despierto',0,0,'despierta')}return}
+  const d=Math.hypot(a[0]-lp[0],a[1]-lp[1],a[2]-lp[2]),mag=Math.hypot(...a);
+  lp=lp.map((v,i)=>v+(a[i]-v)*.12);
+  energy=energy*.92+d*.08;
+  // mirada: hacia donde se inclina respecto a la posicion normal
+  let x=lp[0]-base[0],y=lp[1]-base[1];if(cfg.sw)[x,y]=[y,x];
+  const cl=v=>Math.max(-1,Math.min(1,v*1.8));say({t:'mouse',x:cl(x)*cfg.ix,y:cl(y)*cfg.iy});
+  if(d>.06){const slept=cur==='dormido'||cur==='bostezo';lastMove=t;if(slept){until=0;show('sorprendido',1500,1,'se despertó')}}
+  // balanceo suave de lado a lado
+  const s=x>.22?1:x<-.22?-1:0;if(s&&s!==side){side=s;swings.push(t)}
+  swings=swings.filter(q=>t-q<3500);
+  // golpecito: pico corto partiendo de estar quieta
+  if(d>.45&&energy<.1&&!spikeAt){spikeAt=t;spikes=0}
+  if(spikeAt){if(d>.35)spikes++;if(t-spikeAt>300){if(spikes<=6&&energy<.2)show('sorprendido',1800,2,'¡un golpecito!');spikeAt=0}}
+  fall=mag<.35?fall+1:0;
+  const dot=(lp[0]*base[0]+lp[1]*base[1]+lp[2]*base[2])/(Math.hypot(...lp)*Math.hypot(...base)||1);
+  if(dot<-.6){if(!flipAt)flipAt=t}else flipAt=0;
+  if(fall>=5)show('ansioso',2500,5,'¡se cae!');
+  else if(energy>.85)show('enojado',3500,4,'sacudida fuerte: se enojó');
+  else if(energy>.32&&!spikeAt)show('mareado',2800,3,'la agitaste: mareada');
+  else if(flipAt&&t-flipAt>700)show('triste',900,3,'de cabeza');
+  else if(swings.length>=4&&energy<.25){show('feliz',2500,2,'la meces: feliz');swings=[]}
+  if(t>until){
+    const q=t-lastMove;
+    if(q>34000)show('dormido',600,0,'dormida (muévela)');
+    else if(q>30000)show('bostezo',600,0,'bostezo');
+    else show('despierto',0,0,'despierta');
+  }
+  val.textContent=`x ${a[0].toFixed(2)}  y ${a[1].toFixed(2)}  z ${a[2].toFixed(2)} g`;
+}
+k.addEventListener('load',()=>{
+  say({t:'expr',id:'despierto'});calibrate();
+  new EventSource('/imu').onmessage=e=>{const p=e.data.split(' ');if(p[0]==='A')sample(p.slice(1).map(Number));else{est.textContent=e.data.slice(2);val.textContent=''}};
+});
+addEventListener('keydown',e=>{const c=e.key.toLowerCase();if(c==='c')calibrate();if(c==='x')cfg.ix*=-1;if(c==='y')cfg.iy*=-1;if(c==='s')cfg.sw=!cfg.sw;localStorage.setItem('kiroMov',JSON.stringify(cfg))});
+</script>

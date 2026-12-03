@@ -1,0 +1,78 @@
+"""Ojos de Kiro en la PC que reaccionan al movimiento de la placa.
+Lee "A x y z" del sketch firmware/Kiro_Acel_Stream, sirve la carpeta estudio/ y reenvia los datos a la pagina.
+Uso: python herramientas/serial/ojos_movimiento.py   (opcion --sin-navegador)"""
+import functools, http.server, os, pathlib, subprocess, sys, threading, time, webbrowser
+import serial
+from serial.tools import list_ports
+
+PUERTO_WEB = 8765
+ESTUDIO = pathlib.Path(__file__).resolve().parents[2] / 'estudio'
+ultimo = {'n': 0, 'linea': 'E buscando la placa'}
+cond = threading.Condition()
+
+def publicar(linea):
+    with cond:
+        ultimo['n'] += 1
+        ultimo['linea'] = linea
+        cond.notify_all()
+
+def lector():
+    while True:
+        puertos = [p.device for p in list_ports.comports() if p.vid in (0x2886, 0x2E8A)]
+        if not puertos:
+            publicar('E no encuentro la placa por USB'); time.sleep(1); continue
+        try:
+            with serial.Serial(puertos[0], 115200, timeout=1, write_timeout=1) as s:
+                s.dtr = True
+                while True:
+                    l = s.readline().decode(errors='ignore').strip()
+                    if l.startswith(('A ', 'E ')):
+                        publicar(l)
+                    elif not l:
+                        if puertos[0] not in [p.device for p in list_ports.comports()]:
+                            break
+                        publicar('E la placa no envia datos (cargar Kiro_Acel_Stream)')
+        except (serial.SerialException, OSError):
+            publicar('E puerto ocupado o desconectado: cierra monitores serie'); time.sleep(1)
+
+class Web(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path != '/imu':
+            return super().do_GET()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.send_header('Cache-Control', 'no-cache')
+        self.end_headers()
+        visto = -1
+        try:
+            while True:
+                with cond:
+                    cond.wait_for(lambda: ultimo['n'] != visto, timeout=2)
+                    visto, linea = ultimo['n'], ultimo['linea']
+                self.wfile.write(f'data: {linea}\n\n'.encode())
+                self.wfile.flush()
+        except OSError:
+            pass
+
+def abrir(url):
+    for base in (os.environ.get('PROGRAMFILES'), os.environ.get('PROGRAMFILES(X86)'), os.environ.get('LOCALAPPDATA')):
+        exe = pathlib.Path(base or '') / 'Google/Chrome/Application/chrome.exe'
+        if exe.exists():
+            subprocess.Popen([str(exe), '--new-window', url]); return
+    webbrowser.open(url)
+
+if __name__ == '__main__':
+    http.server.ThreadingHTTPServer.daemon_threads = True
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', PUERTO_WEB), functools.partial(Web, directory=str(ESTUDIO)))
+    threading.Thread(target=lector, daemon=True).start()
+    url = f'http://127.0.0.1:{PUERTO_WEB}/kiro_movimiento.html'
+    print('Ojos en', url, '\nCierra esta ventana (o Ctrl+C) para salir.')
+    if '--sin-navegador' not in sys.argv:
+        abrir(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
