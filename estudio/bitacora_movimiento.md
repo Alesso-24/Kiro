@@ -14,3 +14,4 @@
 - Botones: pendientes de revisar.
 
 ## Grabaciones y observaciones
+- Modo vivo agregado (cadenas de animaciones, humor por insistencia, vida propia, miradas, rebotes). Al hacerlo no había grabaciones guiadas guardadas.

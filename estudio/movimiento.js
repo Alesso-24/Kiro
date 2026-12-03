@@ -41,7 +41,7 @@
     return D[n][n] / n / ((rms(x) + rms(y)) / 2 + .12) + .35 * Math.abs(Math.log(a.s.length / b.s.length));
   }
   function crear(cfg) {
-    let t = 0, lp = null, energy = 0, hold = {}, spike = null, swings = [], side = 0, still = 0, asleep = '', until = 0, prio = 0, last = {}, fall = 0;
+    let hecho = {}, t = 0, lp = null, energy = 0, hold = {}, spike = null, swings = [], side = 0, still = 0, asleep = '', until = 0, prio = 0, last = {}, fall = 0;
     let seg = null, pre = [], quiet = 0, cal = null;
     const out = { ev: [], segmentos: [] };
     function emit(id, nombre, anim, seg_, p, espera) {
@@ -80,7 +80,8 @@
       if (swings.length >= g.mecer.extra && energy < g.agitar.umbral) { if (fire('mecer')) swings = []; }
       for (const [id, med] of [['cabeza', 'giro'], ['izq', 'ladoI'], ['der', 'ladoD'], ['frente', 'ladoF'], ['atras', 'ladoA']]) {
         hold[id] = m[med] > g[id].umbral && energy < .25 ? (hold[id] || 0) + 1 / HZ : 0;
-        if (hold[id] > g[id].extra) fire(id);
+        // una postura sostenida reacciona una sola vez, hasta que se salga de ella
+        if (!hold[id]) hecho[id] = false; else if (hold[id] > g[id].extra && !hecho[id] && fire(id)) hecho[id] = true;
       }
       // segmentos de movimiento (para grabar y reconocer gestos propios)
       if (!seg) { pre.push(a); if (pre.length > 6) pre.shift(); if (d > .1) { const ref = pre[0]; seg = { ref, s: pre.map(v => sub(v, ref)), pico: d, eMax: energy }; quiet = 0; } }
