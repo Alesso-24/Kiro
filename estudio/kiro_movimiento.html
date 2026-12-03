@@ -33,20 +33,22 @@ small{color:#82828f}
     <div id="log"></div></div>
 </div>
 <div id="der">
-  <nav><button data-tab="reac" class="on">Reacciones</button><button data-tab="prop">Mis gestos</button><button data-tab="gen">Mirada y reposo</button>
+  <nav><button data-tab="reac" class="on">Reacciones</button><button data-tab="guia">Grabación guiada</button><button data-tab="vida">Posturas y bordes</button><button data-tab="prop">Mis gestos</button><button data-tab="gen">Mirada y reposo</button><button data-tab="bita">Bitácora</button>
     <button id="cal">Calibrar posición (quieta)</button><button id="reset">Restaurar fábrica</button><small id="guardado"></small></nav>
   <section id="reac"><p><small>Barra verde = lo que mide ahora · línea amarilla = tu máximo de los últimos 4 s · línea roja = umbral. Se activa cuando el verde pasa el rojo. Umbral más bajo = más sensible.</small></p></section>
+  <section id="guia" hidden></section><section id="vida" hidden></section><section id="bita" hidden></section>
   <section id="prop" hidden></section>
   <section id="gen" hidden></section>
 </div>
 <script src="movimiento.js"></script>
+<script src="guia.js"></script>
 <script>
 const $=id=>document.getElementById(id),k=$('k');
 let cfg=Mov.defaults(),motor,ANIMS=[],peaks={},hist=[],shown='',untilUI=0,rec=null,saveT=0,lastSeg=null;
 const say=m=>k.contentWindow.postMessage(m,'*');
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{localStorage.setItem('kiroMov2',JSON.stringify(cfg));fetch('/config',{method:'POST',body:JSON.stringify(cfg)}).then(r=>$('guardado').textContent=r.ok?'guardado ✓':'sin guardar').catch(()=>$('guardado').textContent='sin guardar')},400)}
-function merge(c){const d=Mov.defaults();if(!c)return d;for(const id in d.gestos)Object.assign(d.gestos[id],c.gestos&&c.gestos[id]);Object.assign(d.general,c.general);d.propios=c.propios||[];d.base=c.base||null;return d}
+function merge(c){const d=Mov.defaults();if(!c)return d;for(const id in d.gestos)Object.assign(d.gestos[id],c.gestos&&c.gestos[id]);Object.assign(d.general,c.general);d.propios=c.propios||[];d.posturas=c.posturas||[];d.vida=c.vida;d.base=c.base||null;return d}
 function show(anim){if(anim!==shown){shown=anim;say({t:'expr',id:anim})}}
 function log(t){$('log').prepend(el('div',{textContent:new Date().toLocaleTimeString()+'  '+t}))}
 function selAnim(obj,key){const s=el('select');for(const[id,n]of ANIMS)s.append(el('option',{value:id,textContent:n}));s.value=obj[key];s.onchange=()=>{obj[key]=s.value;shown='';show(s.value);untilUI=performance.now()+2500;save()};return s}
@@ -99,6 +101,7 @@ let frames=[],n=0;
 function sample(a){
   if(a.length!==3||a.some(v=>!isFinite(v)))return;
   const r=motor.muestra(a),now=performance.now();
+  vidaMuestra(a,r,now);
   if(r.calibrando){$('est').textContent='calibrando: déjala quieta 1 segundo…';return}
   const m=r.m;
   frames.push([now,m]);while(frames.length&&now-frames[0][0]>4000)frames.shift();
@@ -114,9 +117,9 @@ function sample(a){
   }
   if(++n%3===0){draw(m);for(const id in bars){const b=bars[id];b.i.style.width=Math.min(100,m[b.medida]/b.max*100)+'%';b.p.style.left=Math.min(99,(peaks[b.medida]||0)/b.max*100)+'%'}$('val').textContent=`x ${a[0].toFixed(2)} y ${a[1].toFixed(2)} z ${a[2].toFixed(2)} g · energía ${m.energia.toFixed(2)} · giro ${m.giro.toFixed(0)}° · quieta ${r.quieta.toFixed(0)} s`}
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(q=>q.classList.toggle('on',q===b));for(const id of['reac','prop','gen'])$(id).hidden=id!==b.dataset.tab});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(q=>q.classList.toggle('on',q===b));for(const id of['reac','guia','vida','prop','gen','bita'])$(id).hidden=id!==b.dataset.tab});
 $('cal').onclick=()=>{motor.calibrar();cfg.base=null;setTimeout(save,2000)};
-$('reset').onclick=e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Pulsa otra vez (borra tus ajustes)';setTimeout(()=>{delete b.dataset.ok;b.textContent='Restaurar fábrica'},3000);return}cfg=Mov.defaults();motor=Mov.crear(cfg);save();build()};
+$('reset').onclick=e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Pulsa otra vez (borra tus ajustes)';setTimeout(()=>{delete b.dataset.ok;b.textContent='Restaurar fábrica'},3000);return}cfg=Mov.defaults();nuevos();motor=Mov.crear(cfg);save();build();buildVida()};
 let started=false;
 async function start(){
   if(started)return;started=true;
@@ -124,7 +127,7 @@ async function start(){
   k.contentDocument.head.append(Object.assign(k.contentDocument.createElement('style'),{textContent:'html body canvas#c{position:fixed!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(84vw,84vh)!important;height:min(84vw,84vh)!important;margin:0!important}'}));
   ANIMS=k.contentWindow.eval("Object.entries(EXPS).filter(([i,x])=>!x.birth).map(([i,x])=>[i,x.n])");
   try{const r=await fetch('/config');cfg=merge(r.ok?await r.json():JSON.parse(localStorage.getItem('kiroMov2')||'null'))}catch(e){cfg=merge(null)}
-  motor=Mov.crear(cfg);build();show('despierto');
+  motor=Mov.crear(cfg);nuevos();build();await iniciarGuia();show('despierto');
   new EventSource('/imu').onmessage=e=>{const p=e.data.split(' ');if(p[0]==='A')sample(p.slice(1).map(Number));else $('est').textContent=e.data.slice(2)};
 }
 k.addEventListener('load',start);if(k.contentDocument&&k.contentDocument.readyState==='complete'&&k.contentWindow.location.href!=='about:blank')start();
