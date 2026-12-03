@@ -86,7 +86,7 @@ function vidaMuestra(a, r, ahora) {
 }
 function reaccion(texto, anim, seg, id) {
   if (grab || performance.now() < untilUI) return;
-  shown = ''; show(anim); untilUI = performance.now() + seg * 1000; $('est').textContent = texto; log(texto);
+  vivoEvento({ id, anim, ms: seg * 1000 }); $('est').textContent = texto; log(texto);
 }
 async function terminar() {
   const g = grab; grab = null; motor.grabando(false);
@@ -115,6 +115,7 @@ function buildVida() {
     caja('Cuando la toman o la dejan', el('p', { id: 'posEst' }), check(V, 'tomar', 'Reaccionar al tomarla'), an('Animación', V, 'animTomada'), slider('Duración (s)', V, 'segTomada', .5, 8, .1), check(V, 'dejar', 'Reaccionar al dejarla'), an('Animación', V, 'animDejada'), slider('Duración (s)', V, 'segDejada', .5, 8, .1), slider('Nivel que cuenta como «en la mano»', V, 'umbralMano', .003, .08, .001)),
     caja('Posturas', check(V, 'posturas', 'Activado'), slider('Margen de ángulo (grados)', V, 'angPostura', 10, 60, 1), slider('Tiempo para confirmarla (s)', V, 'tiempoPostura', .2, 4, .1), el('p', {}, el('small', { textContent: cfg.posturas.length ? 'Reconocidas a partir de tus grabaciones:' : 'Graba los pasos 1 a 6 en «Grabación guiada» para que aparezcan aquí.' }))),
     ...cfg.posturas.map(q => caja(q.nombre, check(q, 'on', 'Reaccionar al ponerla así'), an('Animación', q, 'anim'), slider('Duración (s)', q, 'seg', .5, 8, .1))));
+  buildVivo();
 }
 async function cargarBitacora() {
   const t = await fetch('/bitacora_movimiento.md').then(r => r.ok ? r.text() : 'Sin bitácora todavía.').catch(() => 'No se pudo leer.');

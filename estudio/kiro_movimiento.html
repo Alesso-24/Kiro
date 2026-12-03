@@ -42,13 +42,14 @@ small{color:#82828f}
 </div>
 <script src="movimiento.js"></script>
 <script src="guia.js"></script>
+<script src="vivo.js"></script>
 <script>
 const $=id=>document.getElementById(id),k=$('k');
 let cfg=Mov.defaults(),motor,ANIMS=[],peaks={},hist=[],shown='',untilUI=0,rec=null,saveT=0,lastSeg=null;
 const say=m=>k.contentWindow.postMessage(m,'*');
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{localStorage.setItem('kiroMov2',JSON.stringify(cfg));fetch('/config',{method:'POST',body:JSON.stringify(cfg)}).then(r=>$('guardado').textContent=r.ok?'guardado ✓':'sin guardar').catch(()=>$('guardado').textContent='sin guardar')},400)}
-function merge(c){const d=Mov.defaults();if(!c)return d;for(const id in d.gestos)Object.assign(d.gestos[id],c.gestos&&c.gestos[id]);Object.assign(d.general,c.general);d.propios=c.propios||[];d.posturas=c.posturas||[];d.vida=c.vida;d.base=c.base||null;return d}
+function merge(c){const d=Mov.defaults();if(!c)return d;for(const id in d.gestos)Object.assign(d.gestos[id],c.gestos&&c.gestos[id]);Object.assign(d.general,c.general);d.propios=c.propios||[];d.posturas=c.posturas||[];d.vida=c.vida;d.vivo=c.vivo;d.base=c.base||null;return d}
 function show(anim){if(anim!==shown){shown=anim;say({t:'expr',id:anim})}}
 function log(t){$('log').prepend(el('div',{textContent:new Date().toLocaleTimeString()+'  '+t}))}
 function selAnim(obj,key){const s=el('select');for(const[id,n]of ANIMS)s.append(el('option',{value:id,textContent:n}));s.value=obj[key];s.onchange=()=>{obj[key]=s.value;shown='';show(s.value);untilUI=performance.now()+2500;save()};return s}
@@ -107,9 +108,10 @@ function sample(a){
   frames.push([now,m]);while(frames.length&&now-frames[0][0]>4000)frames.shift();
   for(const key in m)if(typeof m[key]==='number')peaks[key]=0;
   for(const[,f]of frames)for(const key in peaks)if(f[key]>peaks[key])peaks[key]=f[key];
-  const cl=v=>Math.max(-1,Math.min(1,v*cfg.general.mirada));say({t:'mouse',x:cl(r.x),y:cl(r.y)});
-  for(const e of r.ev){shown='';show(e.anim);untilUI=now+e.ms;$('est').textContent=e.nombre+' → '+(ANIMS.find(q=>q[0]===e.anim)||[0,e.anim])[1];log(e.nombre);const c=cards[e.id];if(c){c.classList.add('hit');setTimeout(()=>c.classList.remove('hit'),900)}}
-  if(!r.ev.length&&now>untilUI&&m.reposo){show(m.reposo);$('est').textContent=m.reposo===cfg.general.animDormir?'dormida (muévela)':'en reposo'}
+  const cl=v=>Math.max(-1,Math.min(1,v*cfg.general.mirada));say({t:'mouse',x:Math.max(-1,Math.min(1,cl(r.x)+mirX)),y:Math.max(-1,Math.min(1,cl(r.y)+mirY))});
+  for(const e of r.ev){vivoEvento(e);$('est').textContent=e.nombre+' → '+(ANIMS.find(q=>q[0]===e.anim)||[0,e.anim])[1];log(e.nombre);const c=cards[e.id];if(c){c.classList.add('hit');setTimeout(()=>c.classList.remove('hit'),900)}}
+  const ocupada=vivoTick(r,now);
+  if(!ocupada&&!r.ev.length&&now>untilUI&&m.reposo){show(m.reposo);$('est').textContent=m.reposo===cfg.general.animDormir?'dormida (muévela)':'en reposo'}
   for(const sg of r.segmentos){
     lastSeg=sg;
     if(rec){rec.muestras.push({s:sg.s,dur:sg.dur,pico:sg.pico});log(`grabado "${rec.nombre}" #${rec.muestras.length}: ${sg.dur.toFixed(1)} s, pico ${sg.pico.toFixed(2)} g`);rec=null;motor.grabando(false);save();buildProp()}
