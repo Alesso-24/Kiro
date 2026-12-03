@@ -117,6 +117,8 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 Alessandro suelda otra PCB Kiro v1: XIAO nueva y pantalla nueva. Se suelda **pieza por pieza**: limpiar con alcohol y cepillo, absorber, secar y medir con su multímetro **Hioki** antes de seguir. Trabaja con cautín (probó aire caliente: "mucho rollo"); temperaturas en °F.
 **Decision (2026-12-02): el LIS3DH SI se va a probar en esta placa** antes de descartarlo (reemplaza la idea previa de "no soldar U2, solo MPU"). El MPU6050 por cables queda como plan B. Consecuencia: **C5 ahora si se suelda** (bypass del LIS3DH).
 
+**2026-12-02 (tarde): EL LIS3DH FUNCIONA en la placa nueva.** Q1, U2 (aire caliente 300 C, estaño 60/40) y C5 soldados. Antes de U2: D4/D5/D7 en modo diodo (rojo GND) = OL; despues 0.71-0.72 V, sin cortos; 3V3-GND 10.3 uF. Prueba con la XIAO suelta cableada (3V3, GND, D4, D5, D7) y `firmware/Kiro_LIS3DH_Test`: SDA/SCL=1, solo 0x18, WHO_AM_I 0x33, 0 errores en 4000 op. a 100 y 400 kHz, INT2->D7 OK, self-test X 72-99 / Y 87-105 / Z 87-100 (rango 17-360), gravedad 0.96-0.99 g, ejes cambian al mover; 3 ciclos con 0 fallos. MPU6050 ya no hace falta. **Sigue: soldar la XIAO a la placa** -> recargar `Kiro_Eyes` -> pantalla J1 -> botones -> bateria. Pendiente: integrar el acelerometro en `Kiro_Eyes` (aun no lo usa).
+
 **XIAO nueva** (RP2350, 2 MB; de fabrica se identificaba `2E8A:000A`): D0-D10 OK suelta (salida, pull-up/down, sin cortos). Cargado `Kiro_Eyes` de `main` (COM5): 60 fps; nacio y guardo criatura 677 (sin pantalla). Le iba a soldar headers hembra (venia sin pines): **sin confirmar si ya lo hizo**; con headers, BAT+/BAT- necesitan cablecitos. Repetir QA despues.
 
 **Soldado y medido** (sin USB ni bateria):
