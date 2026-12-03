@@ -227,7 +227,9 @@ const uint8_t FLOUR[6] = {PO_BANDERA, PO_PICO, PO_TORRE, PO_COLA, PO_GANCHO, PO_
 const int NPT = 72;
 float ptsX[NPT], ptsY[NPT], covRow[W];
 
-struct EDraw {
+#include "Fisica.h"
+Fisica fis; float fisAx = 0, fisAy = 1; bool fisOn = false;
+struct EDraw { float d00, d01, d11;
   float cx, cy, rot, flip;               // centro, giro (rad), +1/-1 espejo horizontal
   float sang, sstr;                      // estiramiento por velocidad
   float p[12], t, id, sx, sy;            // pose y escala del contorno
@@ -277,7 +279,7 @@ void renderEye(const EDraw& D) {
       x = u * ca - v * sa; y = u * sa + v * ca;
     }
     float rx_ = x * cr - y * sr, ry_ = x * sr + y * cr;
-    ptsX[i] = D.cx + D.flip * rx_; ptsY[i] = D.cy + ry_;
+    float sx_ = D.flip * rx_; ptsX[i] = D.cx + (1 + D.d00) * sx_ + D.d01 * ry_; ptsY[i] = D.cy + D.d01 * sx_ + (1 + D.d11) * ry_;
     xmin = fminf(xmin, ptsX[i]); xmax = fmaxf(xmax, ptsX[i]); ymin = fminf(ymin, ptsY[i]); ymax = fmaxf(ymax, ptsY[i]);
   }
   int y0 = max(0, (int)floorf(ymin) - 1), y1 = min(H - 1, (int)ceilf(ymax) + 1);
@@ -301,10 +303,10 @@ void renderEye(const EDraw& D) {
     }
     if (!any) continue;
     uint16_t* row = fb + y * W;
-    float dy = y - D.cy;
+    float qy = y - D.cy, idet = 1.0f / ((1 + D.d00) * (1 + D.d11) - D.d01 * D.d01);
     for (int x = x0; x <= x1; x++) {
       float a = covRow[x]; if (a <= 0) continue; covRow[x] = 0; if (a > 1) a = 1;
-      float dx = D.flip * (x - D.cx);
+      float qx0 = x - D.cx, dx = D.flip * ((1 + D.d11) * qx0 - D.d01 * qy) * idet, dy = ((1 + D.d00) * qy - D.d01 * qx0) * idet;
       float lx = dx * cr + dy * sr, ly = -dx * sr + dy * cr;             // coordenadas locales del ojo
       if (D.lid) { float lt = ly - (D.lidY - D.lidK * lx) + 0.5f; if (lt <= 0) continue; if (lt < 1) a *= lt; }
       if (D.cheek) { float qx = lx * ccx, qy = (ly - D.chCy) * ccy, f2 = qx * qx + qy * qy; if (f2 < 1.0f) { float g = (sqrtf(f2) - 1.0f) * cmn + 0.5f; if (g <= 0) continue; if (g < 1) a *= g; } }
@@ -890,8 +892,8 @@ static void renderStudio() {
     float sp = hypotf(e.gvx, e.gvy), ang = atan2f(e.gvy, e.gvx), str = sp > 2 ? 1 + fminf(.25f, sp * .006f) : 1.0f, k = pop * cr.scale * e.gene;
     float jx = sinf(t * 61 + e.ph) * Vv[K_JIT] * 2.4f, jy = cosf(t * 47 + e.ph) * Vv[K_JIT] * 1.6f, bo = -fabsf(sinf(t * 6 + side * .4f)) * Vv[K_BOUNCE] * 11;
     float sx = cosf(t * 3 + e.ph) * Vv[K_SLOSH] * 20, sy2 = sinf(t * 2.3f + e.ph * 2) * Vv[K_SLOSH] * 10;
-    float cx = 120 + ox + out * cr.gap / 2 * (1 + (pop - 1) * .3f) + e.gx * .9f + jx + sx + E.bx;
-    float cy = 134 + bob + e.gy * .9f + jy + bo + sy2 + E.by - Vv[K_LIFT] * 9 + (1 - f) * e.p[1] * .3f;
+    float cx = 120 + ox + out * cr.gap / 2 * (1 + (pop - 1) * .3f) + e.gx * .9f + jx + sx * (fisOn ? .3f : 1.0f) + E.bx + fis.o[side].dx;
+    float cy = 134 + bob + e.gy * .9f + jy + bo + sy2 * (fisOn ? .3f : 1.0f) + E.by + fis.o[side].dy - Vv[K_LIFT] * 9 + (1 - f) * e.p[1] * .3f;
     float rot = (e.p[11] + Vv[K_TILT] * lo * -14 + Vv[K_EUPH] * sinf(t * 7 + e.ph) * 5) * 0.0174533f;
     EDraw D; memset(&D, 0, sizeof(D));
     for (int q = 0; q < 12; q++) D.p[q] = e.p[q];
@@ -900,6 +902,8 @@ static void renderStudio() {
     float mm = clampf(Vv[K_ARC], 0, 1);
     if (mm > .003f) { float br = 1 + sinf(t * 1.2f + e.ph) * .14f * Vv[K_BREATH]; D.morph = mm; D.bw = fminf(e.p[0] * k * (1.22f + sinf(t * 1.2f + e.ph) * .03f * Vv[K_BREATH]), cr.gap / 2 * .84f - 3); D.bdep = fmaxf(9.0f, 14.0f * br * fminf(1.1f, k)); D.bdir = Vv[K_DIR]; D.bcd = Vv[K_CD]; D.bci = Vv[K_CI]; D.blo = lo; D.bkk = fminf(1.1f, k * .95f); }
     float lim = e.p[0] * .38f; float pxl = clampf((cr.pd * e.p[0] * .2f + e.px) * (cr.mir && side ? -1.0f : 1.0f), -lim, lim), pyl = e.p[1] * .12f + e.py - Vv[K_CHEEK] * e.p[1] * .28f;
+    pxl = clampf(pxl + fis.o[side].px * (flip < 0 ? -1.0f : 1.0f), -e.p[0] * .46f, e.p[0] * .46f);
+    pyl = clampf(pyl + fis.o[side].py, -e.p[1] * .42f, e.p[1] * .42f);
     bool rd = cr.pstyle == 1 || (cr.pstyle == 2 && cr.pd * (side ? -1 : 1) > 0); if (E.hasPso) rd = E.pso == 1;
     float prx = rd ? e.p[0] * .42f : e.p[0] * .52f, pry = rd ? e.p[0] * .42f : e.p[1] * .6f;
     float pv = 1 - clampf(mm * 1.6f, 0, 1);
@@ -910,6 +914,7 @@ static void renderStudio() {
     if (Vv[K_CHEEK] > .02f) { D.cheek = true; D.chCy = H_ * (1.6f - Vv[K_CHEEK]); D.chRx = e.p[0] * k * 1.6f; D.chRy = H_ * 1.05f; }
     if (E.meter) { D.meter = true; D.mTop = -e.p[1] * k * f * 1.3f; D.mBot = e.p[1] * k * f * 1.1f; D.mLv = lv; D.mT = t; D.cDark = c565(mix3(col, {0, 0, 0}, .8f)); D.hasPup = false; if (E.meter == 1) { D.cEye = c565(mix3(col, {0, 0, 0}, 0)); } }
     if (E.bolt) D.hasPup = false;   // la pupila normal se reemplaza por un rayo
+    D.d00 = fis.o[side].m00 - 1; D.d01 = fis.o[side].m01; D.d11 = fis.o[side].m11 - 1;
     renderEye(D);
     if (E.bolt) {   // pupila en forma de rayo (al enchufar el cargador); el ojo conserva su forma
       float u = clampf((t - E.ex) / 0.3f, 0, 1), gs = u < 1 ? 1.0f + 0.25f * sinf(u * 3.14159f) : 1.0f;
@@ -983,6 +988,7 @@ void evEmotion(uint32_t now) {
 }
 
 void coreInit(uint32_t now, uint32_t seed) {
+  fisInit(fis);
   rng ^= seed; St = 0; gNow = now; memset(evq, 0, sizeof(evq)); memset(parts, 0, sizeof(parts)); memset(&E, 0, sizeof(E)); pop = 1; popv = 0;
   E.b = 2.5f; E.sc = 1; E.fl = 4; E.w = 12; E.sz = 9; E.sl = 18; E.sleepPlan = 20; lastActivityS = 0;
   for (int i = 0; i < 2; i++) {
@@ -1002,6 +1008,10 @@ void coreInit(uint32_t now, uint32_t seed) {
 void coreFrame(uint32_t now, float dt) {
   gNow = now; DT = clampf(dt, 0.005f, 0.04f);
   stepEngine(DT);
+  { float k0 = pop * cr.scale * eyes[0].gene, k1 = pop * cr.scale * eyes[1].gene;
+    fisForma(fis, cr.gap / 2, eyes[0].p[0] * k0, eyes[0].p[1] * k0, eyes[1].p[0] * k1, eyes[1].p[1] * k1);
+    if (busy()) fisInit(fis);              // intro/nacimiento: sin fisica
+    popv += 2.2f * fisGolpe(fis); }
   memset(fb, 0, (size_t)W * H * 2);
   dirtyY0 = H; dirtyY1 = -1;
   renderStudio();

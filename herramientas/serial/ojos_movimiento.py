@@ -18,6 +18,28 @@ def anotar(texto):
     with BITACORA.open('a', encoding='utf-8') as f:
         print(f"- {time.strftime('%H:%M')} {' '.join(texto.split())}", file=f)
 
+ALERTAS = ESTUDIO / 'alertas.log'
+_ultima = {}
+
+def alerta(texto):
+    with ALERTAS.open('a', encoding='utf-8') as f:
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), texto, file=f)
+    print()
+    print('***', texto, '***', flush=True)
+    clave = texto[:30]
+    if time.time() - _ultima.get(clave, 0) < 60:
+        return
+    _ultima[clave] = time.time()
+    def ventana():
+        try:
+            import ctypes, winsound
+            for _ in range(3):
+                winsound.Beep(1200, 250)
+            ctypes.windll.user32.MessageBoxW(0, texto, 'ALERTA Kiro', 0x30 | 0x40000)
+        except Exception:
+            pass
+    threading.Thread(target=ventana, daemon=True).start()
+
 def publicar(linea):
     with cond:
         ultimo['n'] += 1
@@ -25,15 +47,28 @@ def publicar(linea):
         cond.notify_all()
 
 def lector():
+    hubo = False
     while True:
         puertos = [p.device for p in list_ports.comports() if p.vid in (0x2886, 0x2E8A)]
         if not puertos:
+            if hubo:
+                alerta('Se perdio la placa por USB'); hubo = False
             publicar('E no encuentro la placa por USB'); time.sleep(1); continue
         try:
             with serial.Serial(puertos[0], 115200, timeout=1, write_timeout=1) as s:
                 s.dtr = True
+                hubo = True
+                visto = time.time()
                 while True:
                     l = s.readline().decode(errors='ignore').strip()
+                    if l:
+                        visto = time.time()
+                    elif time.time() - visto > 8:
+                        alerta('La placa dejo de enviar datos (colgada o desconectada)'); visto = time.time() + 52
+                    if l.startswith('ALERTA'):
+                        alerta(l)
+                    elif l.startswith(('SALUD', '[BOOT]', '[SLEEP]')):
+                        print(time.strftime('%H:%M:%S'), l, flush=True)
                     if l.startswith(('A ', 'E ')):
                         publicar(l)
                     elif not l:
