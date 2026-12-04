@@ -27,15 +27,15 @@ window.EventSource=class{set onmessage(f){fuente=f}};
 const envia=t=>fuente&&fuente({data:t});
 </script>"""
 
-serie = """<div id="xiao"><button id="bCon" class="on">Conectar XIAO</button> <button id="bDemo">Modo demo (ratón)</button> <button id="bPant" hidden>Reintentar pantalla</button><div id="xEst">sin conectar</div></div>
-<style>#xiao{position:fixed;left:10px;top:10px;z-index:9;max-width:40%}#xEst{margin-top:6px;font-size:12px;color:#ffe14d;text-shadow:0 0 4px #000}</style>
+serie = """<div id="xiao"><button id="bCon" class="on">Conectar XIAO</button> <button id="bDemo">Modo demo (ratón)</button> <button id="bPant" hidden>Pantalla de la placa: encender / apagar</button><div id="botones"><button id="vSig">● Azul: siguiente emoción</button> <button id="vBat">Azul largo: batería</button> <button id="vAmor">Verde: amor</button> <button id="vNueva">Criatura nueva</button></div><div id="xEst">sin conectar</div></div>
+<style>#xiao{position:fixed;left:10px;top:8px;z-index:9;max-width:41%}#botones{margin-top:6px}#xiao button{padding:4px 8px;font-size:12px}#vSig{border-color:#5b8cff}#xEst{margin-top:6px;font-size:12px;color:#ffe14d;text-shadow:0 0 4px #000}</style>
 <script>
 k.srcdoc=EMBED;
 const x$=id=>document.getElementById(id);let puerto=null,vivo=false,demo=false;
 const estado=t=>x$('xEst').textContent=t;
 function linea(l){
   if(l.startsWith('A ')){if(demo)return;const p=l.split(' ').slice(1).map(Number);if(p.length===3&&p.every(isFinite))envia(`A ${-p[1]} ${p[0]} ${p[2]}`)}   // ejes de la placa -> ejes de pantalla
-  else if(l.startsWith('SALUD')){const on=l.includes('pantalla=1');x$('bPant').hidden=on;estado('XIAO conectada · pantalla de la placa '+(on?'encendida':'apagada (solo navegador)'))}
+  else if(l.startsWith('SALUD')){const on=l.includes('pantalla=1');x$('bPant').hidden=false;estado('XIAO conectada · pantalla de la placa '+(on?'encendida':'apagada (solo navegador)'))}
   else if(l.startsWith('ALERTA')){estado(l);if(window.log)log(l)}
 }
 async function abrir(p){
@@ -50,7 +50,15 @@ async function abrir(p){
 x$('bCon').onclick=async()=>{if(!navigator.serial)return estado('Abre este archivo con Google Chrome o Microsoft Edge');
   try{abrir(await navigator.serial.requestPort({filters:[{usbVendorId:0x2886},{usbVendorId:0x2e8a}]}))}catch(e){estado('No elegiste la XIAO')}};
 if(navigator.serial)setInterval(async()=>{if(!vivo){const p=await navigator.serial.getPorts();if(p.length)abrir(p[p.length-1])}},2000);
-x$('bPant').onclick=async()=>{if(!puerto)return;const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode('P'));w.releaseLock();estado('Intentando encender la pantalla de la placa…')};
+// --- botones virtuales: mueven los ojos del navegador y mandan lo mismo a la placa
+const manda=async c=>{if(!puerto)return;try{const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode(c));w.releaseLock()}catch(e){}};
+const haz=(anim,seg,texto)=>{cola=[];shown='';show(anim);untilUI=performance.now()+seg*1000;document.getElementById('est').textContent=texto};
+const ORDEN=['curioso','feliz','amor','sorprendido','orgulloso','hype','cara-llena','pantalla','enojado','triste','ansioso','frio','mareado','bostezo','bateria-baja','guino','electrico'];let iSig=0;
+x$('vSig').onclick=()=>{const a=ORDEN[iSig++%ORDEN.length];haz(a,3.4,'botón azul → '+a);manda(' ')};
+x$('vBat').onclick=()=>{haz('ver-bateria',4,'ver batería');manda('v')};
+x$('vAmor').onclick=()=>haz('amor',4,'botón verde → amor');
+x$('vNueva').onclick=()=>{say({t:'new'});haz('despierto',2,'criatura nueva');manda('n')};
+x$('bPant').onclick=async()=>{if(!puerto)return;const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode('P'));w.releaseLock();estado('Orden enviada a la pantalla de la placa…')};
 // --- modo demo: el raton hace de placa
 let mx=0,vx=0,ux=0,golpe=0,sac=0;
 addEventListener('mousemove',e=>{mx=(e.clientX/innerWidth-.5)*1.7});
@@ -73,7 +81,7 @@ for n in ('movimiento.js', 'guia.js', 'vivo.js'):
     assert tag in h, n
     h = h.replace(tag, '<script>\n' + leer(n).replace('</script', '<\\/script') + '\n</script>')
 h = h.replace('<title>', '<meta name="viewport" content="width=device-width"><title>', 1) + '\n' + serie
-h = h.replace('#izq{display:flex;', '#izq{padding-top:76px;display:flex;')
+h = h.replace('#izq{display:flex;', '#izq{padding-top:112px;display:flex;')
 
 bat = """@echo off
 cd /d "%~dp0"
@@ -91,10 +99,12 @@ No instala nada. Necesita Google Chrome o Microsoft Edge.
 3. Conecta la XIAO por USB y pulsa "Conectar XIAO"; elige el puerto y acepta (solo la primera vez).
 4. Deja la placa quieta 1 segundo (toma esa posicion como normal) y muevela.
 
+Arriba a la izquierda estan los botones virtuales (azul, bateria, amor, criatura nueva).
+
 Sin placa: pulsa "Modo demo (raton)". Mueve el raton para inclinar, rapido para agitar, G = golpe, S = sacudida.
 
-La pantalla de la placa solo se usa si funciona: si falla, se apaga sola y todo sigue en el navegador.
-El boton "Reintentar pantalla" la vuelve a encender (si la placa se desconecta al hacerlo, vuelve a conectar el USB).
+La pantalla de la placa esta APAGADA por seguridad (soldadura inestable) y todo funciona en el navegador.
+El boton "Pantalla de la placa" la enciende o la apaga. Si se ve mal, apagala. Si la placa se desconecta, vuelve a conectar el USB.
 Cierra otros programas que usen el puerto (Arduino, el visor de Python).
 """
 desc = pathlib.Path.home() / 'Downloads'

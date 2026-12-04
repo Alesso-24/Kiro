@@ -1,7 +1,7 @@
 // Pantalla solo si funciona; el acelerometro sigue enviando datos pase lo que pase.
 // - Cada 10 s revisa que ninguna linea este muerta (no prueba puentes: hurgar los pines hacia parpadear la pantalla); tres seguidas = apaga la pantalla (Q1) y suelta sus pines (no empuja corriente contra un puente).
 // - Si la placa murio antes de vivir 25 s con la pantalla encendida, el siguiente arranque ya no la enciende ni reintenta sola (EEPROM byte 400).
-// - Serial 'P' (boton "Reintentar pantalla" de la pagina) la vuelve a intentar.
+// - La pantalla NUNCA se enciende sola despues de apagarse. Serial 'P' (boton de la pagina) la enciende o la apaga.
 // Limite: la pantalla no devuelve datos; una imagen mala sin linea hundida no se puede detectar.
 // Incluir despues de displayReinit().
 #pragma once
@@ -55,7 +55,11 @@ void saludTick(uint32_t now) {
     primero = false; tOn = tRev = now; uint8_t e = EEPROM.read(EE_PANT);
     if (e == 0xB1 || e == 0xB2) { apagaPantalla("la vez anterior fallo o la placa se cayo con la pantalla encendida"); est = APAGADA; t0 = now; autoRe = false; } else marcaPantalla(0xB1);
   }
-  if (pideReintento) { pideReintento = false; if (est == APAGADA) despierta(now); }
+  if (pideReintento) {   // serial P: enciende si esta apagada; si esta encendida, la manda a dormir
+    pideReintento = false;
+    if (est == APAGADA) despierta(now);
+    else if (est != DURMIENDOSE) { strncpy(saludFalla, "apagada desde la pagina", sizeof saludFalla - 1); est = DURMIENDOSE; t0 = now; setExpr(X_YAWN); }
+  }
   uint32_t d = now - t0;
   switch (est) {
     case PRENDIDA:
@@ -67,7 +71,7 @@ void saludTick(uint32_t now) {
       break;
     case DURMIENDOSE:
       if (d < 3200) gesto(X_YAWN); else if (d < 6200) gesto(X_SLEEP); else if (d < 7200) gesto(X_DIMSLEEP);
-      else { apagaPantalla(saludFalla); est = APAGADA; t0 = now; autoRe = true; }
+      else { apagaPantalla(saludFalla); est = APAGADA; t0 = now; autoRe = false; }
       break;
     case APAGADA:
       if (autoRe && d > DESCANSO_MS) { autoRe = false; despierta(now); }   // un solo reintento, y solo si la placa nunca se cayo
