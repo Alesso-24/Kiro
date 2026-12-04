@@ -4,6 +4,14 @@
 
 Tamagotchi estilo "Lil Guy / Starboy" de Alessandro: **dos ojos planos de color sobre fondo negro** en pantalla redonda, con 2 botones. Versión **madura (V38, 2026-11-17: V37 + intro KIRO)**: el diseño definitivo es el **Estudio v4** y es lo que se sigue puliendo. Lo anterior (sistema genoma + clips) está intacto en `alternativa_genoma_clips/` (no se usa; ver su `LEEME.md`).
 
+## DONDE NOS QUEDAMOS (2026-12-04, cierre del dia) — LEER ESTO PRIMERO
+- **Entrega hecha** con `Descargas\Kiro_Portatil.zip` (`herramientas/make_portatil.py`): `Abrir Kiro.bat` detecta la XIAO solo (PowerShell `herramientas/portatil/Kiro.ps1`), Web Serial como alternativa, demo con raton, botones virtuales, tamano de ojos, modo solo ojos. Sin probar en otra PC ni Mac.
+- **Placa nueva**: todo soldado y medido; LIS3DH funciona. **Pantalla inestable** (J1: SCL p5 se hunde; hubo puente p2-p3). Firmware cargado: modo suave (150 MHz, SPI 12.5 MHz, 4 mA), `Salud.h` apaga la pantalla si una linea muere y nunca la reenciende sola (serial `P`). Paso a paso completo: `docs/13-segunda-placa.md`.
+- **Fotos**: 45 originales clasificadas en `fotos/2026-12-03-soldadura/` (Alessandro debe confirmar 01, 02 y 09). Faltantes: `docs/14-fotos-pendientes.md`.
+- **Portafolio**: seccion `#placa2` en rama `docs/kiro-segunda-placa` (PR abierto, **sin desplegar** hasta que diga «subelo»).
+- **Siguiente**: revisar la pagina y desplegar; reparar J1 (probar 7 cables cortos directo a la XIAO); validar a la vista reacciones/ojos con gravedad; botones; carcasa; probar el portatil en otra PC.
+- **Lecciones**: no subir velocidad SPI sin necesidad; no hurgar pines mientras la pantalla dibuja (parpadea); limpiar poco, absorber y secar; medir antes de cargar programas que empujen lineas.
+
 ## Estructura
 ```
 Kiro/
@@ -113,7 +121,7 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - Otros pendientes: probar a mano apagado/despertar con azul y el auto-apagado de 20 min (sin USB); medir consumo en DORMANT; mAh de la pila; investigar por que el power-state sleep cuelga; animaciones nuevas (docs/ingenieria/05); seccion web del MPU/acelerometro cuando funcione.
 - Regla permanente: documentar cada sesion aqui y en el portafolio.
 
-## Placa nueva desde cero (2026-12-02, en curso) — RETOMAR AQUI
+## Placa nueva desde cero (2026-12-02), bitacora de la sesion
 Alessandro suelda otra PCB Kiro v1: XIAO nueva y pantalla nueva. Se suelda **pieza por pieza**: limpiar con alcohol y cepillo, absorber, secar y medir con su multímetro **Hioki** antes de seguir. Trabaja con cautín (probó aire caliente: "mucho rollo"); temperaturas en °F.
 **Decision (2026-12-02): el LIS3DH SI se va a probar en esta placa** antes de descartarlo (reemplaza la idea previa de "no soldar U2, solo MPU"). El MPU6050 por cables queda como plan B. Consecuencia: **C5 ahora si se suelda** (bypass del LIS3DH).
 
