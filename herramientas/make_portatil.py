@@ -15,6 +15,7 @@ aj.pop('posturas', None)
 
 puente = """<script>
 const EMBED=__EMBED__, AJUSTES=__AJ__, BITA=__BITA__;
+const ES_REAL=window.EventSource, FETCH_REAL=window.fetch.bind(window), LOCAL=location.protocol==='http:';
 // --- sustituye al servidor: ajustes, grabaciones y bitacora quedan en este navegador
 const guarda=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}, saca=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 window.fetch=(u,o)=>{const ok=t=>Promise.resolve(new Response(t,{status:200}));
@@ -49,16 +50,20 @@ async function abrir(p){
 }
 x$('bCon').onclick=async()=>{if(!navigator.serial)return estado('Abre este archivo con Google Chrome o Microsoft Edge');
   try{abrir(await navigator.serial.requestPort({filters:[{usbVendorId:0x2886},{usbVendorId:0x2e8a}]}))}catch(e){estado('No elegiste la XIAO')}};
-if(navigator.serial)setInterval(async()=>{if(!vivo){const p=await navigator.serial.getPorts();if(p.length)abrir(p[p.length-1])}},2000);
+if(!LOCAL&&navigator.serial)setInterval(async()=>{if(!vivo){const p=await navigator.serial.getPorts();if(p.length)abrir(p[p.length-1])}},2000);
 // --- botones virtuales: mueven los ojos del navegador y mandan lo mismo a la placa
-const manda=async c=>{if(!puerto)return;try{const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode(c));w.releaseLock()}catch(e){}};
+const manda=async c=>{if(LOCAL){FETCH_REAL('/cmd?c='+encodeURIComponent(c)).catch(()=>{});return}if(!puerto)return;try{const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode(c));w.releaseLock()}catch(e){}};
 const haz=(anim,seg,texto)=>{cola=[];shown='';show(anim);untilUI=performance.now()+seg*1000;document.getElementById('est').textContent=texto};
 const ORDEN=['curioso','feliz','amor','sorprendido','orgulloso','hype','cara-llena','pantalla','enojado','triste','ansioso','frio','mareado','bostezo','bateria-baja','guino','electrico'];let iSig=0;
 x$('vSig').onclick=()=>{const a=ORDEN[iSig++%ORDEN.length];haz(a,3.4,'botón azul → '+a);manda(' ')};
 x$('vBat').onclick=()=>{haz('ver-bateria',4,'ver batería');manda('v')};
 x$('vAmor').onclick=()=>haz('amor',4,'botón verde → amor');
 x$('vNueva').onclick=()=>{say({t:'new'});haz('despierto',2,'criatura nueva');manda('n')};
-x$('bPant').onclick=async()=>{if(!puerto)return;const w=puerto.writable.getWriter();await w.write(new TextEncoder().encode('P'));w.releaseLock();estado('Orden enviada a la pantalla de la placa…')};
+x$('bPant').onclick=()=>{manda('P');estado('Orden enviada a la pantalla de la placa…')};
+// --- abierto con "Abrir Kiro.bat": el lanzador ya detecto la XIAO, no hay que elegir puerto
+if(LOCAL){x$('bCon').hidden=true;estado('buscando la XIAO…');
+  const es=new ES_REAL('/imu');es.onmessage=e=>{if(e.data.startsWith('E '))estado(e.data.slice(2));else linea(e.data.trim())};
+  es.onerror=()=>estado('Se cerró la ventana de Kiro: vuelve a abrir "Abrir Kiro.bat"')}
 // --- modo demo: el raton hace de placa
 let mx=0,vx=0,ux=0,golpe=0,sac=0;
 addEventListener('mousemove',e=>{mx=(e.clientX/innerWidth-.5)*1.7});
@@ -85,33 +90,35 @@ h = h.replace('#izq{display:flex;', '#izq{padding-top:112px;display:flex;')
 
 bat = """@echo off
 cd /d "%~dp0"
-set P=%~dp0Kiro_Portatil.html
-if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" (start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --new-window "%P%" & exit)
-if exist "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" (start "" "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" --new-window "%P%" & exit)
-start "" msedge --new-window "%P%"
+title KIRO (deja esta ventana abierta)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Kiro.ps1"
+if errorlevel 1 (echo. & echo No se pudo iniciar. Abre Kiro_Portatil.html con Chrome y pulsa "Conectar XIAO". & pause)
 """
 txt = """KIRO PORTATIL
 =============
-No instala nada. Necesita Google Chrome o Microsoft Edge.
+No instala nada.
 
-1. Descomprime el ZIP (clic derecho > Extraer todo).
-2. Doble clic en "Abrir Kiro.bat"  (en Mac: abre Kiro_Portatil.html con Chrome).
-3. Conecta la XIAO por USB y pulsa "Conectar XIAO"; elige el puerto y acepta (solo la primera vez).
-4. Deja la placa quieta 1 segundo (toma esa posicion como normal) y muevela.
+WINDOWS (detecta la XIAO sola):
+1. Clic derecho en el ZIP > Extraer todo.
+2. Conecta la XIAO por USB.
+3. Doble clic en "Abrir Kiro.bat". Se abre una ventana negra (dejala abierta) y el navegador.
+4. Deja la placa quieta 1 segundo y muevela.
+Si Windows avisa "protegio su PC": Mas informacion > Ejecutar de todas formas.
 
+MAC / si lo anterior esta bloqueado:
+Abre Kiro_Portatil.html con Google Chrome o Edge, pulsa "Conectar XIAO" y elige el puerto.
+
+SIN PLACA: pulsa "Modo demo (raton)". Mueve el raton para inclinar, rapido para agitar, G = golpe, S = sacudida.
 Arriba a la izquierda estan los botones virtuales (azul, bateria, amor, criatura nueva).
 
-Sin placa: pulsa "Modo demo (raton)". Mueve el raton para inclinar, rapido para agitar, G = golpe, S = sacudida.
-
-La pantalla de la placa esta APAGADA por seguridad (soldadura inestable) y todo funciona en el navegador.
-El boton "Pantalla de la placa" la enciende o la apaga. Si se ve mal, apagala. Si la placa se desconecta, vuelve a conectar el USB.
-Cierra otros programas que usen el puerto (Arduino, el visor de Python).
+La pantalla de la placa esta APAGADA por seguridad (soldadura inestable); el boton "Pantalla de la placa" la enciende o la apaga.
 """
 desc = pathlib.Path.home() / 'Downloads'
 d = desc / 'Kiro_Portatil'
 d.mkdir(exist_ok=True)
 (d / 'Kiro_Portatil.html').write_text(h, encoding='utf-8')
 (d / 'Abrir Kiro.bat').write_text(bat, encoding='ascii', newline='\r\n')
+shutil.copy(R / 'herramientas' / 'portatil' / 'Kiro.ps1', d / 'Kiro.ps1')
 (d / 'LEEME.txt').write_text(txt, encoding='utf-8', newline='\r\n')
 with zipfile.ZipFile(desc / 'Kiro_Portatil.zip', 'w', zipfile.ZIP_DEFLATED) as z:
     for f in d.iterdir():
