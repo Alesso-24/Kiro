@@ -56,7 +56,7 @@
 #define BTN_BLUE 0
 #define BTN_GREEN 1
 #endif
-uint32_t spiHz = 25000000UL;   // 25 MHz (pedido 2026-12-03); el vigilante (Salud.h) baja a 12.5 MHz si una linea falla. Serial "f" lo cambia en vivo.
+uint32_t spiHz = 12500000UL;   // modo suave (2026-12-04): J1 con puentes intermitentes. Serial "f" lo cambia en vivo.
 #define FRAME_US 16667UL  // objetivo 60 fps
 
 #include "EyesCore.h"
@@ -120,7 +120,7 @@ void displayPower(bool on) {
 #endif
 }
 // SCK, MOSI, DC y CS a 12 mA: margen frente a fugas leves en las soldaduras a mano de J1
-static void lineasFuertes() { for (int p : {PIN_SCK, PIN_MOSI, PIN_DC, PIN_CS}) gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_12MA); }
+static void lineasFuertes() { for (int p : {PIN_SCK, PIN_MOSI, PIN_DC, PIN_CS}) gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_4MA); }
 void displayReinit(bool cycle) {
   pushWait();
   if (cycle) { displayPower(false); delay(120); displayPower(true); delay(40); }
@@ -453,6 +453,7 @@ void pollSerial(uint32_t now) {
     else if (c == 'b') { userSim = !userSim; simBatt = userSim; Serial.printf("bateria simulada %d\n", (int)simBatt); }
     else if (c == 'C') { boltOff = !boltOff; Serial.printf("rayitos off=%d\n", (int)boltOff); }
     else if (c == 'V') Serial.printf("[BAT] %.3f V  %.0f %%  real=%d sim=%d usb=%d susp=%d cargando=%d enchufes=%lu desenchufes=%lu busy=%lu up=%lus\n", battV, battPct, (int)battReal, (int)simBatt, (int)tud_mounted(), (int)tud_suspended(), (int)plugged, (unsigned long)dbgPlug, (unsigned long)dbgUnplug, (unsigned long)dbgBusy, (unsigned long)(millis() / 1000));
+    else if (c == 'P') saludReintenta();
     else if (c == 'R') doRebirth(now);
     else if (c == 'n') { uint32_t ns = rp2040.hwrand32(); evNewCreature(now, ns * 2246822519u + 374761393u); evBirth(now, (int)(ns >> 7)); Serial.println("criatura nueva"); }
     else if (c == 'j') evLoud(now);
@@ -604,7 +605,7 @@ void loop() {
 
   // enviar solo las filas que de verdad cambiaron respecto al cuadro anterior (fb vs shown): menos datos por SPI = mas fps y menos rasgado
   int y0 = H, y1 = -1;
-  { static uint32_t tFull = 0; if (now - tFull > 2000) { tFull = now; forceFull = true; } }   // redibujo completo cada 2 s: borra datos corruptos
+  { static uint32_t tFull = 0; if (now - tFull > 4000) { tFull = now; forceFull = true; } }   // redibujo completo cada 4 s: borra datos corruptos
   if (forceFull || fullAlways) { y0 = 0; y1 = H - 1; forceFull = false; }
   else for (int y = 0; y < H; y++) {
     const uint32_t* pa = (const uint32_t*)(fb + y * W); const uint32_t* pb = (const uint32_t*)(shown + y * W);
@@ -617,7 +618,7 @@ void loop() {
   saludTick(now);                                      // vigila pines, acelerometro y bateria
   uint32_t tw = micros() - tw0;
   uint16_t* t = fb; fb = shown; shown = t;   // 'shown' = recien dibujado
-  if (y1 >= y0) pushStart(shown, y0, y1);
+  if (pantallaOn && y1 >= y0) pushStart(shown, y0, y1);   // pantalla solo si funciona (Salud.h)
 
   perfFrames++; perfRenderSum += tr; perfWaitSum += tw; perfRowsSum += (y1 >= y0 ? y1 - y0 + 1 : 0);
   if (tr > perfRenderMax) perfRenderMax = tr;

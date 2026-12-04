@@ -1,63 +1,82 @@
-// Vigilante de la placa: revisa las lineas de la pantalla cada 2 s (con el envio DMA detenido), el acelerometro y la bateria.
-// Alerta por serial ("ALERTA ...", la recoge herramientas/serial/ojos_movimiento.py) y con un punto rojo en pantalla.
-// Si una linea falla baja la velocidad a 12.5 MHz y, al recuperarse, reinicia la pantalla.
-// Limite: la pantalla no devuelve datos; una imagen corrupta o negra sin linea hundida NO se puede detectar (por eso se reinicia cada 5 min).
+// Pantalla solo si funciona; el acelerometro sigue enviando datos pase lo que pase.
+// - Cada 10 s revisa que ninguna linea este muerta (no prueba puentes: hurgar los pines hacia parpadear la pantalla); tres seguidas = apaga la pantalla (Q1) y suelta sus pines (no empuja corriente contra un puente).
+// - Si la placa murio antes de vivir 25 s con la pantalla encendida, el siguiente arranque ya no la enciende ni reintenta sola (EEPROM byte 400).
+// - Serial 'P' (boton "Reintentar pantalla" de la pagina) la vuelve a intentar.
+// Limite: la pantalla no devuelve datos; una imagen mala sin linea hundida no se puede detectar.
 // Incluir despues de displayReinit().
 #pragma once
 
 extern float battV;
+bool pantallaOn = true;
+static bool pideReintento = false;
 static char saludFalla[96] = "";
-static uint32_t saludPunto = 0, saludTotal = 0;
+const int EE_PANT = 400;                 // 0x5A = ultima vez fue bien; 0xB1 = probando; 0xB2 = desactivada
 
-static bool lineaOk(uint p) {                       // la salida mas debil (2 mA) debe poder subirla y bajarla
+static bool lineaOk(uint p) {
   gpio_function_t f = gpio_get_function(p);
   gpio_set_function(p, GPIO_FUNC_SIO); gpio_set_dir(p, GPIO_OUT); gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_2MA);
   gpio_put(p, 1); busy_wait_us(30); bool a = gpio_get(p);
   gpio_put(p, 0); busy_wait_us(30); bool b = !gpio_get(p);
-  gpio_put(p, 1); gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_12MA); gpio_set_function(p, f);
+  gpio_put(p, 1); gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_4MA); gpio_set_function(p, f);
   return a && b;
-}
-static bool puente(uint bajo, uint otro) {          // con 'bajo' en LOW, 'otro' (solo con pull-up) tambien cae
-  gpio_set_function(bajo, GPIO_FUNC_SIO); gpio_set_function(otro, GPIO_FUNC_SIO);
-  gpio_set_dir(otro, GPIO_IN); gpio_pull_up(otro); gpio_set_dir(bajo, GPIO_OUT); gpio_put(bajo, 0); busy_wait_us(60);
-  bool cae = !gpio_get(otro);
-  gpio_disable_pulls(otro); gpio_put(bajo, 1); gpio_set_dir(otro, GPIO_OUT); gpio_put(otro, 1);
-  return cae;
 }
 static void revisaPines(char* out, size_t n) {
   out[0] = 0;
   const uint P[4] = {(uint)PIN_CS, (uint)PIN_DC, (uint)PIN_MOSI, (uint)PIN_SCK};
   const char* N[4] = {"CS(J1p2)", "DC(J1p3)", "SDA(J1p4)", "SCL(J1p5)"};
-  gpio_function_t fm = gpio_get_function(PIN_MOSI);
   for (int i = 0; i < 4; i++) if (!lineaOk(P[i])) snprintf(out + strlen(out), n - strlen(out), "%s hundida; ", N[i]);
-  // puentes solo entre CS, DC y SDA (SCL tiene el pull-up interno inutil en esta placa)
-  const int par[3][2] = {{0, 1}, {1, 2}, {0, 2}};
-  for (auto& q : par) if (puente(P[q[0]], P[q[1]])) snprintf(out + strlen(out), n - strlen(out), "puente %s-%s; ", N[q[0]], N[q[1]]);
-  gpio_set_function(PIN_MOSI, fm); gpio_set_function(PIN_SCK, fm);
 }
+static void marcaPantalla(uint8_t v) { if (EEPROM.read(EE_PANT) != v) { EEPROM.write(EE_PANT, v); EEPROM.commit(); } }
+static void apagaPantalla(const char* motivo) {
+  pantallaOn = false;
+  displayPower(false);
+  for (int p : {PIN_CS, PIN_DC, PIN_MOSI, PIN_SCK}) { gpio_set_function(p, GPIO_FUNC_SIO); gpio_set_dir(p, GPIO_IN); gpio_disable_pulls(p); }
+  marcaPantalla(0xB2);
+  Serial.printf("ALERTA PANTALLA APAGADA: %s\n", motivo);
+}
+static void enciendePantalla() {
+  for (int p : {PIN_CS, PIN_DC}) { gpio_set_dir(p, GPIO_OUT); gpio_put(p, 1); }
+  gpio_set_function(PIN_SCK, GPIO_FUNC_SPI); gpio_set_function(PIN_MOSI, GPIO_FUNC_SPI);
+  pantallaOn = true; saludFalla[0] = 0; marcaPantalla(0xB1); displayReinit(true);
+  Serial.println("ALERTA RECUPERADA: despertando la pantalla");
+}
+void saludReintenta() { pideReintento = true; }
 
-// llamar justo despues de pushWait() (DMA parado, CS arriba)
+// Apagar y encender "como si se durmiera y despertara": bosteza, cierra los ojos y se apaga; al volver abre poco a poco.
+static void gesto(uint8_t x) { if (curX != x) setExpr(x); E.ex = St; }
+const uint32_t DESCANSO_MS = 25000;     // apagada: cuanto descansa antes de volver a intentar
+
+// llamar justo despues de pushWait() (DMA parado)
 void saludTick(uint32_t now) {
-  static uint32_t tRev = 0, tInf = 0, tImu = 0, tRe = 0, spiAntes = 0; static int seguidas = 0, buenas = 0; static bool enFalla = false, imuAvisado = false;
-  if (!tRe) tRe = now;
-  if (now - tRev >= 2000) {
-    tRev = now; char f[96]; revisaPines(f, sizeof f); forceFull = true;
-    if (f[0]) {
-      buenas = 0;
-      if (++seguidas == 2 || (enFalla && strcmp(f, saludFalla))) {
-        if (!enFalla) { saludTotal++; spiAntes = spiHz; spiHz = 12500000UL; }
-        enFalla = true; strncpy(saludFalla, f, sizeof saludFalla - 1); Serial.printf("ALERTA PANTALLA: %s\n", saludFalla);
-      }
-    } else {
-      seguidas = 0;
-      if (enFalla && ++buenas >= 2) { enFalla = false; saludFalla[0] = 0; saludPunto = now + 15000; if (spiAntes) spiHz = spiAntes; displayReinit(true); Serial.println("ALERTA RECUPERADA: lineas de pantalla bien, pantalla reiniciada"); }
-    }
-    if (enFalla) saludPunto = now + 3000;
+  enum { PRENDIDA, DURMIENDOSE, APAGADA, DESPERTANDO };
+  static int est = PRENDIDA; static bool primero = true, autoRe = false; static uint32_t t0 = 0, tRev = 0, tInf = 0, tOn = 0; static int seguidas = 0;
+  auto despierta = [&](uint32_t t) { enciendePantalla(); setExpr(X_SLEEP); est = DESPERTANDO; t0 = tOn = tRev = t; seguidas = 0; };
+  if (primero) {
+    primero = false; tOn = tRev = now; uint8_t e = EEPROM.read(EE_PANT);
+    if (e == 0xB1 || e == 0xB2) { apagaPantalla("la vez anterior fallo o la placa se cayo con la pantalla encendida"); est = APAGADA; t0 = now; autoRe = false; } else marcaPantalla(0xB1);
   }
-  if (imuOk) { tImu = now; if (imuAvisado) { imuAvisado = false; Serial.println("ALERTA RECUPERADA: acelerometro responde"); } }
-  else if (now - tImu > 6000 && !imuAvisado) { imuAvisado = true; saludTotal++; Serial.println("ALERTA ACELEROMETRO: no responde por I2C (D4/D5)"); }
-  if (now - tRe > 300000UL) { tRe = now; if (!enFalla) displayReinit(false); }
-  if (now - tInf >= 10000) { tInf = now; Serial.printf("SALUD %s spi=%lu acel=%d bat=%.2fV up=%lus alertas=%lu\n", enFalla ? "FALLA" : "ok", (unsigned long)spiHz, (int)imuOk, battV, (unsigned long)(now / 1000), (unsigned long)saludTotal); }
+  if (pideReintento) { pideReintento = false; if (est == APAGADA) despierta(now); }
+  uint32_t d = now - t0;
+  switch (est) {
+    case PRENDIDA:
+      if (now - tRev >= 10000) {
+        tRev = now; char f[96]; revisaPines(f, sizeof f);
+        if (f[0]) { if (++seguidas >= 2) { strncpy(saludFalla, f, sizeof saludFalla - 1); est = DURMIENDOSE; t0 = now; setExpr(X_YAWN); Serial.printf("ALERTA PANTALLA: se va a dormir (%s)\n", saludFalla); } else tRev = now - 7000; }
+        else { seguidas = 0; if (now - tOn > 25000) marcaPantalla(0x5A); }
+      }
+      break;
+    case DURMIENDOSE:
+      if (d < 3200) gesto(X_YAWN); else if (d < 6200) gesto(X_SLEEP); else if (d < 7200) gesto(X_DIMSLEEP);
+      else { apagaPantalla(saludFalla); est = APAGADA; t0 = now; autoRe = true; }
+      break;
+    case APAGADA:
+      if (autoRe && d > DESCANSO_MS) { autoRe = false; despierta(now); }   // un solo reintento, y solo si la placa nunca se cayo
+      break;
+    case DESPERTANDO:
+      if (d < 1500) gesto(X_SLEEP); else if (d < 3600) gesto(X_YAWN); else if (d < 4400) gesto(X_SURPRISE); else if (d < 6000) gesto(X_HAPPY);
+      else { setExpr(X_AWAKE); est = PRENDIDA; tRev = now - 7000; }
+      break;
+  }
+  if (now - tInf >= 3000) { tInf = now; Serial.printf("SALUD pantalla=%d acel=%d bat=%.2fV up=%lus %s\n", (int)pantallaOn, (int)imuOk, battV, (unsigned long)(now / 1000), saludFalla); }
 }
-// punto rojo abajo mientras haya (o acabe de haber) una falla
-void saludDibuja(uint32_t now) { if (saludPunto && now < saludPunto) discAA(120, 226, 6, c565(C3{255, 40, 40})); }
+void saludDibuja(uint32_t) {}
