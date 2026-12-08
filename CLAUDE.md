@@ -4,6 +4,10 @@
 
 Tamagotchi estilo "Lil Guy / Starboy" de Alessandro: **dos ojos planos de color sobre fondo negro** en pantalla redonda, con 2 botones. Versión **madura (V38, 2026-11-17: V37 + intro KIRO)**: el diseño definitivo es el **Estudio v4** y es lo que se sigue puliendo. Lo anterior (sistema genoma + clips) está intacto en `alternativa_genoma_clips/` (no se usa; ver su `LEEME.md`).
 
+## DONDE NOS QUEDAMOS (2026-12-08, VIGENTE)
+
+Proyecto presentado como terminado. README e índice reorganizados (guía y registro de ingeniería). Por indicación de Alessandro, el portafolio no muestra pendientes y da la falla de J1 como resuelta; no hay medición de esa reparación en este repo. La carcasa impresa no está probada. No volver a agregar pendientes a la página.
+
 ## DONDE NOS QUEDAMOS (2026-12-07, cierre) — LEER ESTO PRIMERO
 - **Publicado en el portafolio**: una sola página de Kiro (documentación de Producción Electrónica; `/project/kiro` redirige) con visores 3D (placa, armado, piezas), descargas, carcasa e instrucciones; y la guía «Teoría de soldadura».
 - **Carcasa diseñada**: `hardware/carcasa/` (STL y SLDPRT). Pestaña de pantalla arriba, botones arriba a los lados, USB-C abajo.

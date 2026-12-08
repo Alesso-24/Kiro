@@ -14,9 +14,9 @@ pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:1
 blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
 em{color:#b9b3a6}
 .pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
-</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="13-segunda-placa.html">Segunda placa</a><a href="14-fotos-pendientes.html">Fotos pendientes</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>11. Carcasa</h1>
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="13-segunda-placa.html">Segunda placa</a><a href="14-fotos-pendientes.html">Lista de fotos</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>11. Carcasa</h1>
 <blockquote>
-<p><strong>Estado: diseñada.</strong> Archivos en <a href="https://github.com/Alesso-24/Kiro/tree/main/hardware/carcasa/"><code>hardware/carcasa/</code></a>: <code>kiro-carcasa-tapa.stl</code> y <code>kiro-carcasa-base.stl</code>, con sus fuentes de SolidWorks 2026 (<code>.SLDPRT</code>). Falta documentar la impresión y el ajuste real.</p>
+<p><strong>Estado: diseñada.</strong> Archivos en <a href="https://github.com/Alesso-24/Kiro/tree/main/hardware/carcasa/"><code>hardware/carcasa/</code></a>: <code>kiro-carcasa-tapa.stl</code> y <code>kiro-carcasa-base.stl</code>, con sus fuentes de SolidWorks 2026 (<code>.SLDPRT</code>).</p>
 </blockquote>
 <h2>Medidas del diseño (leídas de los STL)</h2>
 <table>
@@ -53,13 +53,13 @@ em{color:#b9b3a6}
 </tr>
 </tbody>
 </table>
-<h2>Qué debe resolver</h2>
+<h2>Requisitos del diseño</h2>
 <ul>
 <li>Alojar la <strong>PCB circular</strong> (40 mm de diámetro, con una pestaña rectangular hacia el header del display; ver <a href="04-pcb.html">capítulo 4</a>).</li>
 <li>Dejar ver el <strong>display GC9A01</strong> redondo (1.28").</li>
 <li>Dar acceso al <strong>USB-C</strong> del XIAO (carga y programación).</li>
 <li>Alojar la <strong>batería LiPo</strong> (Unit 60-20-35, 400 mAh; por el código probablemente 6.0 × 20 × 35 mm — medir la real).</li>
-<li>Exponer los <strong>dos botones</strong> (azul y verde, táctiles de 6×6 mm, conectados por cables a J3/J4).</li>
+<li>Exponer los <strong>dos botones</strong> (azul y verde, táctiles de 12×12 mm, conectados por cables a J3/J4).</li>
 <li>Sujetar la placa con los <strong>3 agujeros M2</strong> (taladros NPTH de 2.2 mm, numerados 7, 8 y 9 en la captura de Altium).</li>
 <li>Material previsto: <strong>PLA</strong> impreso en 3D (las notas lo mencionan al hablar de la calibración de temperatura).</li>
 </ul>
@@ -116,23 +116,5 @@ em{color:#b9b3a6}
 </tbody>
 </table>
 <p>Coordenadas en mm, origen del proyecto de Altium (centro aproximado de la placa en (60, 60)).</p>
-<h2>Por definir</h2>
-<ul>
-<li>[ ] Medidas reales: batería, display (diámetro del vidrio y alto del módulo) y botones.</li>
-<li>[ ] Orientación del USB-C del XIAO respecto al borde y dónde queda la abertura.</li>
-<li>[ ] Cómo se monta el display (a presión, con marco, con cinta) y altura sobre la PCB (el header J1 es through-hole).</li>
-<li>[ ] Ubicación de los botones (en el costado, arriba o en la tapa) y cómo se sujetan los cables a J3/J4.</li>
-<li>[ ] Cerrar con tornillos M2 o con broches; ventilación si hace falta.</li>
-<li>[ ] Efecto en el sensor de temperatura del LIS3DHTR: el PLA cerrado genera un offset constante → calibrar con la carcasa puesta.</li>
-<li>[ ] Zona de movimiento: el acelerómetro debe quedar firme (sin holgura) para que sacudidas y vibraciones se lean bien.</li>
-<li>[ ] Acabado: color, texto/logotipo ("Kiro") y si lleva llavero o cordón.</li>
-</ul>
-<h2>Entregables esperados</h2>
-<ol>
-<li>Modelo 3D (STEP + STL) de carcasa de dos piezas.</li>
-<li>Renders y fotos del prototipo impreso.</li>
-<li>Archivos fuente en <code>hardware/carcasa/</code> (a crear).</li>
-<li>Notas de impresión: material, altura de capa, relleno, soportes.</li>
-</ol>
 <h2>Cómo obtener el modelo 3D de la PCB</h2>
-<p>En Altium: <em>File → Export → STEP 3D</em> (en el editor de PCB). Ese STEP sirve de referencia para modelar la carcasa alrededor de los componentes reales.</p><div class="pager"><span>← <a href="10-pendientes.html">Pendientes y bitácora</a></span><span><a href="12-bringup-mediciones.html">Bring-up y mediciones</a> →</span></div></main></html>
+<p>En Altium: <em>File → Export → STEP 3D</em> (en el editor de PCB). Ese STEP sirve de referencia para modelar la carcasa alrededor de los componentes reales.</p><div class="pager"><span>← <a href="10-pendientes.html">Bitácora</a></span><span><a href="12-bringup-mediciones.html">Bring-up y mediciones</a> →</span></div></main></html>
