@@ -1,9 +1,20 @@
 # 11. Carcasa
 
-> **Estado: pendiente.** La PCB (**Kiro v1**) y el firmware ya existen; falta diseñar la carcasa. Este capítulo reúne lo que ya se sabe para empezar el diseño.
+> **Estado: diseñada.** Archivos en [`hardware/carcasa/`](../hardware/carcasa/): `kiro-carcasa-tapa.stl` y `kiro-carcasa-base.stl`, con sus fuentes de SolidWorks 2026 (`.SLDPRT`). Falta documentar la impresión y el ajuste real.
+
+## Medidas del diseño (leídas de los STL)
+
+| Dato | Valor |
+|---|---|
+| Tapa | 75.9 × 74.2 × 9.4 mm, ventana de ~36 mm, dos postes de 4.5 mm |
+| Base | 75.9 × 74.3 × 25.6 mm |
+| Hueco de la placa | forma de la PCB (40 mm), apoyo a 12.6 mm del fondo |
+| Batería | 20.4 × 37.8 mm, ~12 mm de fondo |
+| USB-C | ranura abajo de 9.4 × 3.8 mm, centro a 17.6 mm del fondo. La XIAO debe quedar ~1.4 mm sobre la PCB. La pared tiene ~4.9 mm: comprobar que la clavija entre hasta el fondo |
+| Botones | táctiles 12×12 mm con tapa, arriba a los lados (azul izquierda, verde derecha) |
 
 ## Qué debe resolver
-- Alojar la **PCB circular** (~55 mm de diámetro, con una pestaña rectangular hacia el header del display; ver [capítulo 4](04-pcb.md)).
+- Alojar la **PCB circular** (40 mm de diámetro, con una pestaña rectangular hacia el header del display; ver [capítulo 4](04-pcb.md)).
 - Dejar ver el **display GC9A01** redondo (1.28").
 - Dar acceso al **USB-C** del XIAO (carga y programación).
 - Alojar la **batería LiPo** (Unit 60-20-35, 400 mAh; por el código probablemente 6.0 × 20 × 35 mm — medir la real).
@@ -15,7 +26,7 @@
 
 | Dato | Valor | Fuente |
 |---|---|---|
-| Cuerpo de la PCB | círculo de radio 27.5 mm (Ø 55 mm) + pestaña rectangular | `PCB1.PcbDoc`, Gerbers |
+| Cuerpo de la PCB | círculo de radio 20 mm (Ø 40 mm) + pestaña; 40.0 × 45.5 mm en total | `PCB1.PcbDoc`, Gerbers |
 | Espesor de la PCB | 1.0 mm | notas / [fabricación](05-fabricacion.md) |
 | Agujeros de montaje | 3 × Ø 2.2 mm (M2), NPTH | `PCB1.DRR` |
 | Huella del XIAO | 17.78 × 20.96 mm (X 51.11–68.89, Y 42.52–63.48 mm), centro (60, 53.06) | DRC / Pick & Place |
