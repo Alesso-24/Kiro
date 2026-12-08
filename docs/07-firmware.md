@@ -6,18 +6,18 @@ Carpeta: [`firmware/Kiro_Eyes/`](../firmware/Kiro_Eyes/) — `Kiro_Eyes.ino` (pa
 
 - **Render**: framebuffer RGB565 doble (en RAM), antialiasing por píxel, ojos como polígonos de "boceto" con picos, pupilas con resorte propio, párpados, mejillas, corazones, medidor de batería.
 - **Pantalla**: SPI0 a 41.7 MHz con DMA a 16 bits; solo se envían las filas que cambiaron entre cuadros (menos datos, más fps).
-- **Identidad**: `creatureFromSeed()`; la semilla vive en la EEPROM emulada (`0xA110C0DF` + seed). Verde 5 s = renacer.
+- **Identidad**: `creatureFromSeed()`; la semilla vive en la EEPROM emulada (`0xA110C0DF` + seed).
 - **CPU**: 250 MHz (overclock sobre los 150 MHz de fábrica del RP2350).
 - **Rendimiento medido en la placa**: 50–60 fps, render 3–10 ms; durante la intro/nacimiento, mínimo puntual de 43 fps.
 
 ### Lección crítica del DMA
 Tras la DMA el SPI queda en 16 bits y el core Philhower **no restaura** el formato; sin `spi_set_format(spi0, 8, …)` en `pushWait()` los comandos del siguiente cuadro se corrompen y la pantalla se congela o queda negra. También hay que pasar `clk_peri` a `clk_sys` (el core lo deja a 48 MHz, techo de ~24 MHz de SPI).
 
-## Pinout: protoboard (actual) vs PCB (producción)
+## Pinout: protoboard (original) vs PCB (actual)
 
-El firmware actual está cableado para la **protoboard**. Con la PCB hay que cambiar:
+El firmware ya usa el pinout de la PCB (`#define KIRO_PCB 1`). Estos son los cambios respecto a la protoboard (`KIRO_PCB 0`):
 
-| Función | Protoboard (firmware hoy) | **PCB (producción)** | Cambio |
+| Función | Protoboard | **PCB (producción)** | Cambio |
 |---|---|---|---|
 | SCK | D8 / GPIO2 | D8 / GPIO2 | = |
 | MOSI | D10 / GPIO3 | D10 / GPIO3 | = |
@@ -59,15 +59,21 @@ Con `RST = -1` en la librería de la pantalla, comprobar que se haga un reset po
 |---|---|
 | Azul corto | Siguiente emoción (~3.4 s): curioso, feliz, amor, sorprendido, orgulloso, hype, cara llena, pantalla de color, enojado, triste, ansioso, frío, mareado, bostezo, batería baja, guiño, eléctrico |
 | Azul largo (0.8 s) | Ver batería |
-| Verde (mantener) | Amor (corazones) |
-| Verde 5 s | Renacer: criatura nueva + intro + nacimiento, se guarda |
-| 35 s sin tocar | Bosteza |
-| 100 s sin tocar | Se duerme (arcos que respiran) |
+| Azul 3 s | Apagar (el azul lo despierta) |
+| 8 pulsaciones azules rápidas | Renacer: criatura nueva + intro + nacimiento, se guarda |
+| 20 min sin actividad y sin USB | Se apaga solo |
+
+El botón verde está desactivado en el firmware actual.
 
 ## Serial de pruebas (115200)
 `1..9` expresión · espacio siguiente · `t` otro color (sin guardar) · `n` criatura nueva sin guardar · `R` renacer y guardar · `?` imprime `[ID]` · `w` guiño · `v` batería · `j` ruido · `k`/`K` sacudida · `x` desprecio · `b` batería simulada · `f` velocidad SPI (25/31/42/62 MHz) · `d` línea de rendimiento. **Evitar `u` (USB) e `i` (frío)**: dejan banderas activas hasta reiniciar.
 
 ## Compilar y subir
+
+1. Instalar el core **Raspberry Pi Pico/RP2040** de Earle Philhower (`rp2040:rp2040`).
+2. Instalar las librerías **Adafruit GFX** y **Adafruit GC9A01A**.
+3. Conectar la XIAO por USB y ver su puerto (aquí `COM6`).
+4. Compilar y subir:
 
 ```
 cd firmware

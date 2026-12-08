@@ -4,6 +4,14 @@ Se soldó una segunda PCB Kiro v1 desde cero: **una pieza, limpiar, secar, medir
 Multímetro Hioki, cautín (610 °F con estaño 60/40 de Steren) y aire caliente (300 °C) para el acelerómetro.
 Fotos originales clasificadas en [`fotos/2026-12-03-soldadura/`](../fotos/2026-12-03-soldadura/LEEME.md).
 
+Pasta (flux) y esponja de latón usadas en el taller:
+
+![Pasta para soldar](img/placa2_pasta_flux.webp)
+
+![Esponja de latón](img/placa2_esponja_laton.webp)
+
+La técnica general (THT, SMD, aire caliente y defectos) está en la página «Teoría de soldadura» del portafolio.
+
 ## Resultado final (4-dic)
 | Parte | Estado |
 |---|---|
@@ -43,6 +51,16 @@ A GND: 3V3 8 MΩ, D3 20 MΩ, D4 > 40 MΩ, D5 > 50 MΩ. Es la referencia: en la p
 2. Pads preestañados finos, flux «no clean», aire a 300 °C con flujo bajo.
 3. Después: las tres líneas 0.712-0.719 V (el chip hace contacto), sin cortos.
 4. Prueba con la XIAO suelta y cinco cables (`firmware/Kiro_LIS3DH_Test`): solo 0x18, `WHO_AM_I` 0x33, 0 errores en 4000 operaciones a 100 y 400 kHz, INT2 correcto, self-test X 72-99, Y 87-105, Z 87-100 (válido 17-360), gravedad 0.96-0.99 g.
+
+![Papel aluminio dejando libre solo la zona del acelerómetro](img/placa2_escudo_aluminio.webp)
+
+![Calentando con la pistola de aire](img/placa2_aire_caliente.webp)
+
+La placa en esta etapa, con Q1, el acelerómetro, C3 y C5, antes de soldar la XIAO:
+
+![Cara superior](img/placa2_superior.webp)
+
+![La placa sobre la mesa](img/placa2_mesa.webp)
 
 ### 14. XIAO montada y falla de USB
 La primera XIAO montada aparecía como «dispositivo no reconocido» (tampoco en BOOT). Desoldada volvió a funcionar (11/11). Lecturas de 3V3 y 5V que cambiaban solas y se estabilizaban al secar apuntan a alcohol o flux debajo; **no confirmado**. Con otra XIAO funcionó.

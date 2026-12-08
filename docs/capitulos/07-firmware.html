@@ -14,25 +14,25 @@ pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:1
 blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
 em{color:#b9b3a6}
 .pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
-</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>7. Firmware</h1>
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="13-segunda-placa.html">Segunda placa</a><a href="14-fotos-pendientes.html">Fotos pendientes</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>7. Firmware</h1>
 <p>Carpeta: <a href="https://github.com/Alesso-24/Kiro/tree/main/firmware/Kiro_Eyes/"><code>firmware/Kiro_Eyes/</code></a> — <code>Kiro_Eyes.ino</code> (pantalla, botones, serial, EEPROM) y <code>EyesCore.h</code> (todo el motor de ojos, <strong>sin dependencias de hardware</strong>; lo comparte la placa y el arnés de PC).</p>
 <h2>Arquitectura</h2>
 <ul>
 <li><strong>Render</strong>: framebuffer RGB565 doble (en RAM), antialiasing por píxel, ojos como polígonos de "boceto" con picos, pupilas con resorte propio, párpados, mejillas, corazones, medidor de batería.</li>
 <li><strong>Pantalla</strong>: SPI0 a 41.7 MHz con DMA a 16 bits; solo se envían las filas que cambiaron entre cuadros (menos datos, más fps).</li>
-<li><strong>Identidad</strong>: <code>creatureFromSeed()</code>; la semilla vive en la EEPROM emulada (<code>0xA110C0DF</code> + seed). Verde 5 s = renacer.</li>
+<li><strong>Identidad</strong>: <code>creatureFromSeed()</code>; la semilla vive en la EEPROM emulada (<code>0xA110C0DF</code> + seed).</li>
 <li><strong>CPU</strong>: 250 MHz (overclock sobre los 150 MHz de fábrica del RP2350).</li>
 <li><strong>Rendimiento medido en la placa</strong>: 50–60 fps, render 3–10 ms; durante la intro/nacimiento, mínimo puntual de 43 fps.</li>
 </ul>
 <h3>Lección crítica del DMA</h3>
 <p>Tras la DMA el SPI queda en 16 bits y el core Philhower <strong>no restaura</strong> el formato; sin <code>spi_set_format(spi0, 8, …)</code> en <code>pushWait()</code> los comandos del siguiente cuadro se corrompen y la pantalla se congela o queda negra. También hay que pasar <code>clk_peri</code> a <code>clk_sys</code> (el core lo deja a 48 MHz, techo de ~24 MHz de SPI).</p>
-<h2>Pinout: protoboard (actual) vs PCB (producción)</h2>
-<p>El firmware actual está cableado para la <strong>protoboard</strong>. Con la PCB hay que cambiar:</p>
+<h2>Pinout: protoboard (original) vs PCB (actual)</h2>
+<p>El firmware ya usa el pinout de la PCB (<code>#define KIRO_PCB 1</code>). Estos son los cambios respecto a la protoboard (<code>KIRO_PCB 0</code>):</p>
 <table>
 <thead>
 <tr>
 <th>Función</th>
-<th>Protoboard (firmware hoy)</th>
+<th>Protoboard</th>
 <th><strong>PCB (producción)</strong></th>
 <th>Cambio</th>
 </tr>
@@ -142,26 +142,29 @@ float vbat = (analogRead(VBAT_ADC) * 3.3f / 4095.0f) * 2.0f;   // &lt;3.0 V apag
 <td>Ver batería</td>
 </tr>
 <tr>
-<td>Verde (mantener)</td>
-<td>Amor (corazones)</td>
+<td>Azul 3 s</td>
+<td>Apagar (el azul lo despierta)</td>
 </tr>
 <tr>
-<td>Verde 5 s</td>
+<td>8 pulsaciones azules rápidas</td>
 <td>Renacer: criatura nueva + intro + nacimiento, se guarda</td>
 </tr>
 <tr>
-<td>35 s sin tocar</td>
-<td>Bosteza</td>
-</tr>
-<tr>
-<td>100 s sin tocar</td>
-<td>Se duerme (arcos que respiran)</td>
+<td>20 min sin actividad y sin USB</td>
+<td>Se apaga solo</td>
 </tr>
 </tbody>
 </table>
+<p>El botón verde está desactivado en el firmware actual.</p>
 <h2>Serial de pruebas (115200)</h2>
 <p><code>1..9</code> expresión · espacio siguiente · <code>t</code> otro color (sin guardar) · <code>n</code> criatura nueva sin guardar · <code>R</code> renacer y guardar · <code>?</code> imprime <code>[ID]</code> · <code>w</code> guiño · <code>v</code> batería · <code>j</code> ruido · <code>k</code>/<code>K</code> sacudida · <code>x</code> desprecio · <code>b</code> batería simulada · <code>f</code> velocidad SPI (25/31/42/62 MHz) · <code>d</code> línea de rendimiento. <strong>Evitar <code>u</code> (USB) e <code>i</code> (frío)</strong>: dejan banderas activas hasta reiniciar.</p>
 <h2>Compilar y subir</h2>
+<ol>
+<li>Instalar el core <strong>Raspberry Pi Pico/RP2040</strong> de Earle Philhower (<code>rp2040:rp2040</code>).</li>
+<li>Instalar las librerías <strong>Adafruit GFX</strong> y <strong>Adafruit GC9A01A</strong>.</li>
+<li>Conectar la XIAO por USB y ver su puerto (aquí <code>COM6</code>).</li>
+<li>Compilar y subir:</li>
+</ol>
 <pre><code>cd firmware
 arduino-cli compile --fqbn rp2040:rp2040:seeed_xiao_rp2350:freq=250,opt=Optimize2 Kiro_Eyes
 arduino-cli upload  -p COM6 --fqbn rp2040:rp2040:seeed_xiao_rp2350:freq=250,opt=Optimize2 Kiro_Eyes

@@ -8,7 +8,7 @@ Archivos: [`hardware/pcb_altium/PCB1.PcbDoc`](../hardware/pcb_altium/PCB1.PcbDoc
 
 | Parámetro | Valor |
 |---|---|
-| Forma | Circular, ~55 mm de diámetro (radio 27.5 mm, capa Mechanical 1) — ver nota de contorno |
+| Forma | Circular, 40 mm de diámetro (radio 20 mm) con pestaña; 40.0 × 45.5 mm (medido en `PCB1.GM`). Los 55 mm eran de la placa de práctica |
 | Capas | 2 (Top / Bottom) |
 | Espesor | **1.0 mm** (JLCPCB usa 1.6 mm por defecto: cambiarlo a mano) |
 | Cobre | 1 oz (35 µm) |
