@@ -31,9 +31,9 @@ CHAPTERS = [
     ('01-concepto', 'Concepto'), ('02-hardware', 'Hardware y BOM'), ('03-esquematico', 'Esquemático'),
     ('04-pcb', 'PCB'), ('05-fabricacion', 'Fabricación'), ('06-ensamble', 'Ensamble'),
     ('07-firmware', 'Firmware'), ('08-animaciones', 'Animaciones'), ('09-inconsistencias', 'Inconsistencias'),
-    ('10-pendientes', 'Pendientes y bitácora'), ('11-carcasa', 'Carcasa'),
+    ('10-pendientes', 'Bitácora'), ('11-carcasa', 'Carcasa'),
     ('12-bringup-mediciones', 'Bring-up y mediciones'),
-    ('13-segunda-placa', 'Segunda placa'), ('14-fotos-pendientes', 'Fotos pendientes'),
+    ('13-segunda-placa', 'Segunda placa'), ('14-fotos-pendientes', 'Lista de fotos'),
 ]
 
 

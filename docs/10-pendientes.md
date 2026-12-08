@@ -1,48 +1,11 @@
-# 10. Pendientes y bitácora
+# 10. Bitácora e ideas para una v2
 
-## Lista de pendientes (en orden)
-
-### Antes de ensamblar
-- [ ] Resolver las inconsistencias 🟠/🔴 de [9. Inconsistencias](09-inconsistencias.md): contorno (#7), BOM/JST (#8), reset del display (#4).
-- [ ] Esperar llegada de PCBs (JLCPCB) y SMD (LCSC).
-- [ ] Verificar piezas: LIS3DHTR (7), BSS84 (10), 0402 (100 c/u), JST PH.
-
-### Ensamble ([capítulo 6](06-ensamble.md))
-- [x] SMT 0402 → Q1 → LIS3DHTR → XIAO → conectores (hecho a mano, 2026-11).
-- [ ] **LIS3DH sin funcionar**: fugas a GND en SDA/SCL/INT2 (y D3). Limpiar con alcohol isopropílico + cepillo, remedir ([capítulo 12](12-bringup-mediciones.md)); si persiste, retrabajo con aire caliente o módulo externo.
-- [ ] Verificar I2C del LIS3DH (dirección 0x18, `WHO_AM_I` = 0x33).
-
-### Firmware de producción
-- [x] Adaptar el pinout ([tabla en 07](07-firmware.md)): `KIRO_PCB 1` en `Kiro_Eyes.ino` (DC → D2, sin RST, `DISP_PWR` en D3, botón verde → D9). Falta usar `LIS_INT2` (D7).
-- [x] Inicializar Q1 (GPIO en LOW al arrancar el display) y reset por software del GC9A01 (corte de energía + `begin()`).
-- [x] Apagado manual: azul 3 s = deep sleep (DORMANT) con despertar por botón azul. Probado 2026-11-28.
-- [ ] **REQ-1** auto-sueño por quietud (10–20 min) + despertar por `LIS_INT2` → CURIOSO (necesita el LIS3DH funcionando).
-- [ ] **REQ-2** RTC interno, ciclos día/noche, hora preservada en dormant (medir consumo real, ver #12).
-- [ ] **REQ-3** temperatura con `OUT_TEMP` + expresiones COLD/HOT (calibrar con la carcasa PLA cerrada).
-- [ ] **REQ-4** vibraciones/música con el acelerómetro → HYPE / baile.
-- [ ] Confirmar en pantalla real: sin parpadeo, sin tearing, colores correctos, intro y transición fluidas (la pantalla funciona a 60 fps; falta revisión visual completa).
-- [x] Lectura de batería real con el medidor de la XIAO (GPIO29). Falta aviso <3.5 V / apagado <3.0 V.
-- [ ] Medir el consumo real en deep sleep (batería sola, multímetro en serie).
-
-### Diseño / v2
-- [ ] Ground pour en la v2.
-- [ ] Micrófono MEMS (ICS-43434 / MP34DT01) para detección real de ritmo.
-- [ ] Cortar el divisor de batería con un MOSFET para bajar el consumo en dormant.
-- [ ] Capacitor (~100 nF) en `VBAT_DIV` (D0): con 100k/100k la lectura del ADC es inestable (ver [capítulo 12](12-bringup-mediciones.md)).
-- [ ] Revisar la caída de tensión de Q1 (BSS84) con la pantalla brillante; considerar un MOSFET de menor Rds(on).
-- [ ] Revisar el footprint/proceso del LGA del LIS3DH (difícil de soldar sin aire caliente) o usar un módulo.
-- [ ] En la próxima revisión de la PCB: serigrafía «Kiro» en lugar de «Alux» (la placa actual se conserva como **Kiro v1**).
-- [ ] Calificar las 50 criaturas base (`estudio/calificar_50.html`) para afinar el generador.
-
-### Carcasa
-- [ ] **Diseñar la carcasa** (PLA impreso en 3D). Ver [capítulo 11](11-carcasa.md).
-- [ ] Incluir una **ventana transparente** (acrílico o vidrio fino, con cámara de aire) delante de la pantalla: el polarizador del GC9A01 se raya con facilidad (límite típico: lápiz HB).
-- [ ] Calibrar el sensor de temperatura **con la carcasa cerrada** (el PLA agrega un offset).
-
-### Documentación
-- [ ] Fotos reales de la PCB ensamblada y del dispositivo funcionando.
-- [ ] Capturas de Altium de la PCB1 final (3D top/bottom) para sustituir las de la placa de práctica en el capítulo 4.
-- [ ] Fotos de cada paso de soldadura y de las pruebas con multímetro.
+## Ideas para una v2
+- Plano de tierra y capacitor (~100 nF) en `VBAT_DIV`.
+- Cortar el divisor de batería con un MOSFET para bajar el consumo en reposo.
+- Serigrafía «Kiro» en lugar de «Alux».
+- Despertar con movimiento (`LIS_INT2`), temperatura y reacción a la música.
+- Micrófono MEMS para detectar ritmo.
 
 ## Bitácora
 
@@ -60,3 +23,6 @@
 | 2026-11-17 | Se define la nomenclatura: PCB = **Kiro v1** (ordenada como «Alux V1»); **falta la carcasa** |
 | 2026-11-28 | **Bring-up de la PCB Kiro v1**: XIAO, pantalla soldada y botones funcionan; deep sleep (azul 3 s) y medidor de batería; carga confirmada. **LIS3DH sin funcionar** (fugas a GND). Se perdió la criatura guardada por un renacer accidental (D9 a GND sin botón). Mediciones en el [capítulo 12](12-bringup-mediciones.md) |
 | (según notas) | Pedidos JLCPCB y LCSC realizados; display, batería y botones en mano |
+| 2026-12-02…04 | Segunda placa soldada desde cero: **el LIS3DH funciona** (aire caliente); la unión de la pantalla (J1) dio fallas intermitentes ([capítulo 13](13-segunda-placa.md)) |
+| 2026-12-07 | Carcasa (tapa y base) en el repositorio; documentación publicada en el portafolio con vista 3D y descargas |
+| 2026-12-08 | Cierre del proyecto |

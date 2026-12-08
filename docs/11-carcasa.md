@@ -1,6 +1,6 @@
 # 11. Carcasa
 
-> **Estado: diseñada.** Archivos en [`hardware/carcasa/`](../hardware/carcasa/): `kiro-carcasa-tapa.stl` y `kiro-carcasa-base.stl`, con sus fuentes de SolidWorks 2026 (`.SLDPRT`). Falta documentar la impresión y el ajuste real.
+> **Estado: diseñada.** Archivos en [`hardware/carcasa/`](../hardware/carcasa/): `kiro-carcasa-tapa.stl` y `kiro-carcasa-base.stl`, con sus fuentes de SolidWorks 2026 (`.SLDPRT`).
 
 ## Medidas del diseño (leídas de los STL)
 
@@ -13,12 +13,12 @@
 | USB-C | ranura abajo de 9.4 × 3.8 mm, centro a 17.6 mm del fondo. La XIAO debe quedar ~1.4 mm sobre la PCB. La pared tiene ~4.9 mm: comprobar que la clavija entre hasta el fondo |
 | Botones | táctiles 12×12 mm con tapa, arriba a los lados (azul izquierda, verde derecha) |
 
-## Qué debe resolver
+## Requisitos del diseño
 - Alojar la **PCB circular** (40 mm de diámetro, con una pestaña rectangular hacia el header del display; ver [capítulo 4](04-pcb.md)).
 - Dejar ver el **display GC9A01** redondo (1.28").
 - Dar acceso al **USB-C** del XIAO (carga y programación).
 - Alojar la **batería LiPo** (Unit 60-20-35, 400 mAh; por el código probablemente 6.0 × 20 × 35 mm — medir la real).
-- Exponer los **dos botones** (azul y verde, táctiles de 6×6 mm, conectados por cables a J3/J4).
+- Exponer los **dos botones** (azul y verde, táctiles de 12×12 mm, conectados por cables a J3/J4).
 - Sujetar la placa con los **3 agujeros M2** (taladros NPTH de 2.2 mm, numerados 7, 8 y 9 en la captura de Altium).
 - Material previsto: **PLA** impreso en 3D (las notas lo mencionan al hablar de la calibración de temperatura).
 
@@ -36,22 +36,6 @@
 | Componentes en Bottom | R1, R2, R3, R5, C1, C2, C4 | Pick & Place |
 
 Coordenadas en mm, origen del proyecto de Altium (centro aproximado de la placa en (60, 60)).
-
-## Por definir
-- [ ] Medidas reales: batería, display (diámetro del vidrio y alto del módulo) y botones.
-- [ ] Orientación del USB-C del XIAO respecto al borde y dónde queda la abertura.
-- [ ] Cómo se monta el display (a presión, con marco, con cinta) y altura sobre la PCB (el header J1 es through-hole).
-- [ ] Ubicación de los botones (en el costado, arriba o en la tapa) y cómo se sujetan los cables a J3/J4.
-- [ ] Cerrar con tornillos M2 o con broches; ventilación si hace falta.
-- [ ] Efecto en el sensor de temperatura del LIS3DHTR: el PLA cerrado genera un offset constante → calibrar con la carcasa puesta.
-- [ ] Zona de movimiento: el acelerómetro debe quedar firme (sin holgura) para que sacudidas y vibraciones se lean bien.
-- [ ] Acabado: color, texto/logotipo ("Kiro") y si lleva llavero o cordón.
-
-## Entregables esperados
-1. Modelo 3D (STEP + STL) de carcasa de dos piezas.
-2. Renders y fotos del prototipo impreso.
-3. Archivos fuente en `hardware/carcasa/` (a crear).
-4. Notas de impresión: material, altura de capa, relleno, soportes.
 
 ## Cómo obtener el modelo 3D de la PCB
 En Altium: *File → Export → STEP 3D* (en el editor de PCB). Ese STEP sirve de referencia para modelar la carcasa alrededor de los componentes reales.

@@ -5,6 +5,8 @@
 
 [![Estudio de animaciones](docs/img/web_estudio_amor.png)](https://alesso-24.github.io/Kiro/estudio/kiro_v4.html)
 
+**[Documentación completa con vista 3D y descargas](https://alesso-24.github.io/portfolio/docs/produccion-electronica/practicas/proyecto-kiro/)** · [Demos interactivas](https://alesso-24.github.io/Kiro/) · [Carcasa (STL y SolidWorks)](hardware/carcasa/) · [Gerbers y BOM](hardware/fabricacion/)
+
 ## ¿Funciona? Sí
 
 | | |
@@ -16,11 +18,10 @@ Pantalla, animaciones, botones, batería y apagado funcionan en la placa propia;
 
 ## Cómo armarlo y usarlo
 
-Documentación completa, vista 3D y descargas: https://alesso-24.github.io/portfolio/docs/produccion-electronica/practicas/proyecto-kiro/
-
 1. [Lista de piezas](docs/02-hardware.md)
 2. [Ensamble paso a paso](docs/06-ensamble.md)
 3. [Cargar el firmware y controles](docs/07-firmware.md)
+4. [Carcasa: piezas y medidas](docs/11-carcasa.md)
 
 ## Demo en vivo (GitHub Pages)
 
@@ -33,7 +34,7 @@ Documentación completa, vista 3D y descargas: https://alesso-24.github.io/portf
 | [Intro + nacimiento completo](https://alesso-24.github.io/Kiro/estudio/intro_completa.html) | Render exacto del firmware, ~46 s |
 | [Documentación web](https://alesso-24.github.io/Kiro/capitulos/01-concepto.html) | Todos los capítulos, con navegación |
 
-También vive en el portafolio de Alessandro: [página del proyecto](https://alesso-24.github.io/portfolio/project/kiro/) (con Kiro en vivo y el estudio incrustado) y [documentación de la materia](https://alesso-24.github.io/portfolio/docs/produccion-electronica/practicas/proyecto-kiro/). Para incrustar la criatura en otra página se usa `estudio/kiro_embed.html` (solo la criatura, controlada con `postMessage`: `{t:'expr',id}`, `{t:'auto'}`, `{t:'mouse',x,y}`), que se genera con `python herramientas/make_embed.py` a partir de `kiro_v4.html`.
+Para incrustar la criatura en otra página se usa `estudio/kiro_embed.html` (solo la criatura, controlada con `postMessage`: `{t:'expr',id}`, `{t:'auto'}`, `{t:'mouse',x,y}`), que se genera con `python herramientas/make_embed.py` a partir de `kiro_v4.html`.
 
 ## Animaciones
 
@@ -122,12 +123,17 @@ Los archivos reales de Altium (copia del proyecto), Gerbers y BOM están en [`ha
 | 6 | [Ensamble](docs/06-ensamble.md) | Orden de soldado, verificaciones |
 | 7 | [Firmware](docs/07-firmware.md) | Arquitectura, pinout de producción vs protoboard, compilar/subir |
 | 8 | [Animaciones](docs/08-animaciones.md) | Las 23 expresiones, intro KIRO, nacimiento |
-| 9 | [**Inconsistencias**](docs/09-inconsistencias.md) | Lo que no cuadra entre notas, archivos de Altium y firmware |
-| 10 | [Pendientes y bitácora](docs/10-pendientes.md) | Qué falta y qué se hizo cuándo |
-| 11 | [Carcasa](docs/11-carcasa.md) | Diseño de la carcasa (**pendiente**): datos mecánicos y requisitos |
-| 12 | [Bring-up y mediciones](docs/12-bringup-mediciones.md) | Primer encendido de la PCB Kiro v1: todas las mediciones del 2026-11-28 y qué falló (LIS3DH) |
-| 13 | [Segunda placa](docs/13-segunda-placa.md) | Soldadura y mediciones pieza por pieza; el LIS3DH funciona, la pantalla quedó inestable |
-| 14 | [Fotos pendientes](docs/14-fotos-pendientes.md) | Lista de fotos y videos que faltan |
+| 11 | [Carcasa](docs/11-carcasa.md) | Tapa y base: medidas y archivos |
+
+Registro de ingeniería (mediciones y decisiones, tal como ocurrieron):
+
+| # | Capítulo | Qué contiene |
+|---|---|---|
+| 9 | [Inconsistencias](docs/09-inconsistencias.md) | Diferencias detectadas entre notas, Altium y firmware |
+| 10 | [Bitácora](docs/10-pendientes.md) | Qué se hizo cuándo e ideas para una v2 |
+| 12 | [Bring-up y mediciones](docs/12-bringup-mediciones.md) | Primer encendido de la PCB Kiro v1 |
+| 13 | [Segunda placa](docs/13-segunda-placa.md) | Soldadura y mediciones pieza por pieza |
+| 14 | [Lista de fotos](docs/14-fotos-pendientes.md) | Guion de fotos y videos |
 
 ## Estructura del repositorio
 
@@ -138,24 +144,24 @@ Kiro/
 ├─ docs/                      documentación por capítulos, imágenes (docs/img) y sitio de GitHub Pages
 ├─ hardware/
 │  ├─ pcb_altium/             COPIA del proyecto Altium PCB_TAMAGOCHI_FINAL (ver hardware/README.md)
-│  └─ fabricacion/            Gerbers_Alux.zip (Oct 31), BOM de JLCPCB/LCSC
+│  ├─ fabricacion/            Gerbers_Alux.zip, BOM de JLCPCB/LCSC
+│  └─ carcasa/                tapa y base en STL y SolidWorks 2026
 ├─ firmware/
-│  ├─ Kiro_Eyes/              sketch Arduino: Kiro_Eyes.ino + EyesCore.h (motor sin hardware)
-│  └─ XIAO_GC9A01_Test/       prueba original pantalla + botones
+│  ├─ Kiro_Eyes/              sketch principal: Kiro_Eyes.ino + EyesCore.h (motor sin hardware)
+│  └─ otros                   sketches de prueba y diagnóstico (pantalla, acelerómetro, botones, sueño)
+├─ fotos/                     fotos originales de la soldadura y catálogo de herramientas
 ├─ estudio/                   estudio web de animaciones (kiro_v4.html), intros, calificador
 ├─ herramientas/              arnés en PC, pruebas por serial y generador del sitio (build_site.py)
 ├─ respaldos/                 puntos de restauración del firmware (v37, v38)
 └─ alternativa_genoma_clips/  sistema de animación anterior, documentado y NO usado
 ```
 
-## Estado (2026-12-07)
+## Estado: terminado (diciembre 2026)
 
-- Animaciones y firmware probados en la XIAO + pantalla real (protoboard).
-- **Kiro v1** (la PCB): diseñada, ruteada (46/46 conexiones) y enviada a fabricar; componentes SMD pedidos a LCSC (según las notas del equipo).
-- **Falta el diseño de la carcasa** ([capítulo 11](docs/11-carcasa.md)).
-- **2026-11-28:** PCB ensamblada y encendida: XIAO, pantalla, botones, deep sleep y medidor de batería funcionan; **el acelerómetro LIS3DH no** (fugas a GND en SDA/SCL/INT2, ver [capítulo 12](docs/12-bringup-mediciones.md)).
-- **2026-12-04:** segunda placa: **el acelerómetro funciona**; la unión de la pantalla (J1) quedó inestable ([capítulo 13](docs/13-segunda-placa.md)).
-- Siguiente: reparar J1, validar en la pantalla las reacciones al movimiento y diseñar la carcasa. Ver [pendientes](docs/10-pendientes.md) y las [inconsistencias detectadas](docs/09-inconsistencias.md) antes de ensamblar.
+- **PCB Kiro v1:** diseñada en Altium, ruteada (46/46 conexiones), fabricada en JLCPCB y ensamblada a mano.
+- **Firmware y animaciones:** 23 expresiones, intro y nacimiento, apagado profundo y medidor de batería, probados en la placa.
+- **Acelerómetro:** validado en la segunda placa ([capítulo 13](docs/13-segunda-placa.md)).
+- **Carcasa:** tapa y base diseñadas ([capítulo 11](docs/11-carcasa.md)).
 
 ## Créditos e inspiración
 
