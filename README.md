@@ -5,6 +5,23 @@
 
 [![Estudio de animaciones](docs/img/web_estudio_amor.png)](https://alesso-24.github.io/Kiro/estudio/kiro_v4.html)
 
+## ¿Funciona? Sí
+
+| | |
+|---|---|
+| ![](docs/img/kiro_vivo_1.webp) | ![](docs/img/kiro_vivo_2.webp) |
+| ![](docs/img/kiro_vivo_3.webp) | ![](docs/img/kiro_vivo_4.webp) |
+
+Pantalla, animaciones, botones, batería y apagado funcionan en la placa propia; el acelerómetro quedó validado en la segunda placa y los ojos reaccionan a él en el programa portátil.
+
+## Cómo armarlo y usarlo
+
+Documentación completa, vista 3D y descargas: https://alesso-24.github.io/portfolio/docs/produccion-electronica/practicas/proyecto-kiro/
+
+1. [Lista de piezas](docs/02-hardware.md)
+2. [Ensamble paso a paso](docs/06-ensamble.md)
+3. [Cargar el firmware y controles](docs/07-firmware.md)
+
 ## Demo en vivo (GitHub Pages)
 
 **https://alesso-24.github.io/Kiro/**
@@ -52,8 +69,10 @@ Arduino (core Earle Philhower) sobre la XIAO RP2350 a 250 MHz. Doble framebuffer
 |---|---|
 | Azul corto | Siguiente emoción (curioso, feliz, amor, sorprendido, orgulloso, hype, cara llena, pantalla de color, enojado, triste, ansioso, frío, mareado, bostezo, batería baja, guiño, eléctrico) |
 | Azul largo (0.8 s) | Ver batería |
-| Verde (mantener) | Amor |
-| Verde 5 s | Renacer: criatura nueva + intro + nacimiento, se guarda |
+| Azul 3 s | Apagar (se despierta con el azul; la criatura se conserva) |
+| 8 pulsaciones azules rápidas | Renacer: criatura nueva + intro + nacimiento, se guarda |
+
+El botón verde está desactivado en la placa actual porque su pin daba pulsaciones falsas.
 
 ```
 cd firmware
@@ -106,7 +125,9 @@ Los archivos reales de Altium (copia del proyecto), Gerbers y BOM están en [`ha
 | 9 | [**Inconsistencias**](docs/09-inconsistencias.md) | Lo que no cuadra entre notas, archivos de Altium y firmware |
 | 10 | [Pendientes y bitácora](docs/10-pendientes.md) | Qué falta y qué se hizo cuándo |
 | 11 | [Carcasa](docs/11-carcasa.md) | Diseño de la carcasa (**pendiente**): datos mecánicos y requisitos |
-| 12 | [Bring-up y mediciones](docs/12-bringup-mediciones.md) | Primer encendido de la PCB Kiro v1: todas las mediciones del 2026-11-28 y qué falla (LIS3DH) |
+| 12 | [Bring-up y mediciones](docs/12-bringup-mediciones.md) | Primer encendido de la PCB Kiro v1: todas las mediciones del 2026-11-28 y qué falló (LIS3DH) |
+| 13 | [Segunda placa](docs/13-segunda-placa.md) | Soldadura y mediciones pieza por pieza; el LIS3DH funciona, la pantalla quedó inestable |
+| 14 | [Fotos pendientes](docs/14-fotos-pendientes.md) | Lista de fotos y videos que faltan |
 
 ## Estructura del repositorio
 
@@ -127,13 +148,14 @@ Kiro/
 └─ alternativa_genoma_clips/  sistema de animación anterior, documentado y NO usado
 ```
 
-## Estado (2026-11-17)
+## Estado (2026-12-07)
 
 - Animaciones y firmware probados en la XIAO + pantalla real (protoboard).
 - **Kiro v1** (la PCB): diseñada, ruteada (46/46 conexiones) y enviada a fabricar; componentes SMD pedidos a LCSC (según las notas del equipo).
 - **Falta el diseño de la carcasa** ([capítulo 11](docs/11-carcasa.md)).
 - **2026-11-28:** PCB ensamblada y encendida: XIAO, pantalla, botones, deep sleep y medidor de batería funcionan; **el acelerómetro LIS3DH no** (fugas a GND en SDA/SCL/INT2, ver [capítulo 12](docs/12-bringup-mediciones.md)).
-- Siguiente: limpiar y repasar el LIS3DH, y agregar sueño por movimiento, RTC, temperatura y vibraciones. Ver [pendientes](docs/10-pendientes.md) y las [inconsistencias detectadas](docs/09-inconsistencias.md) antes de ensamblar.
+- **2026-12-04:** segunda placa: **el acelerómetro funciona**; la unión de la pantalla (J1) quedó inestable ([capítulo 13](docs/13-segunda-placa.md)).
+- Siguiente: reparar J1, validar en la pantalla las reacciones al movimiento y diseñar la carcasa. Ver [pendientes](docs/10-pendientes.md) y las [inconsistencias detectadas](docs/09-inconsistencias.md) antes de ensamblar.
 
 ## Créditos e inspiración
 

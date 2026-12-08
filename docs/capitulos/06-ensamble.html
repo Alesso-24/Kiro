@@ -14,70 +14,126 @@ pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:1
 blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
 em{color:#b9b3a6}
 .pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
-</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>6. Ensamble</h1>
-<p>Todo el ensamble se hace <strong>a mano</strong> (estación de aire caliente 858D ~260–270 °C, pasta de soldar y cautín).</p>
-<h2>Orden recomendado</h2>
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="13-segunda-placa.html">Segunda placa</a><a href="14-fotos-pendientes.html">Fotos pendientes</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>6. Ensamble</h1>
+<p>Todo se solda <strong>a mano</strong>: cautín (610 °F con estaño 60/40) y aire caliente a <strong>300 °C</strong> para el acelerómetro.
+La regla: <strong>una pieza, limpiar, secar y medir</strong> antes de la siguiente.</p>
+<p><img alt="Kiro funcionando" src="../img/kiro_vivo_1.webp" /></p>
+<h2>Antes de empezar</h2>
+<ul>
+<li>Piezas contadas contra la <a href="02-hardware.html">lista</a>.</li>
+<li>Placa vacía: sin corto entre 3V3 y GND.</li>
+<li>XIAO probada suelta por USB.</li>
+</ul>
+<h2>Orden de soldado</h2>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Paso</th>
-<th>Método</th>
-<th>Notas</th>
+<th>Cómo</th>
+<th>Cómo comprobar</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1</td>
-<td>Preparar el XIAO: puente de soldadura en <strong>BAT+/BAT−</strong></td>
+<td>R2, R1 (4.7 kΩ)</td>
 <td>Cautín</td>
-<td>Pads en la <strong>parte de abajo</strong> del módulo; hacerlo <strong>antes</strong> de montarlo en la PCB</td>
+<td>3V3 a D5 y a D4: 4.6 kΩ</td>
 </tr>
 <tr>
 <td>2</td>
-<td>SMD 0402: R1–R5, C1–C5</td>
-<td>Aire caliente + pasta</td>
-<td>R1, R2, R3, R5, C1, C2, C4 van en <strong>Bottom</strong>; R4, C3, C5 en Top (según el Pick &amp; Place)</td>
+<td>R5, R3 (100 kΩ)</td>
+<td>Cautín</td>
+<td>3V3 a D3 y BAT+ a D0: ~98 kΩ</td>
 </tr>
 <tr>
 <td>3</td>
-<td>Q1 (SOT-23)</td>
-<td>Aire caliente</td>
-<td>Verificar orientación del pin 1 (gate)</td>
+<td>C2, C4, C1</td>
+<td>Cautín</td>
+<td>Sin corto entre 3V3 y GND</td>
 </tr>
 <tr>
 <td>4</td>
-<td><strong>U2 LIS3DHTR (LGA-16)</strong></td>
-<td>Aire caliente + flux generoso</td>
-<td>Pads <strong>bajo</strong> el chip. Requiere ENIG</td>
+<td>R4 (100 kΩ)</td>
+<td>Cautín</td>
+<td>BAT+ a GND: ~198 kΩ</td>
 </tr>
 <tr>
 <td>5</td>
-<td>Verificar U2</td>
-<td>Multímetro</td>
-<td>Continuidad de SDA/SCL/INT2 y que <strong>INT1 y pines NC no estén a GND</strong>; aislamiento 3V3–GND</td>
+<td>C3</td>
+<td>Cautín</td>
+<td>3V3 a GND: ~10.6 µF</td>
 </tr>
 <tr>
 <td>6</td>
-<td>XIAO</td>
+<td>Q1 (BSS84)</td>
 <td>Cautín</td>
-<td>Castellated holes accesibles desde los lados</td>
+<td>Modo diodo, rojo en J1 pin 7 y negro en 3V3: ~0.59 V</td>
 </tr>
 <tr>
 <td>7</td>
-<td>J1–J4 (through-hole)</td>
+<td>C5</td>
 <td>Cautín</td>
-<td>J1 = header del display; J2 batería; J3/J4 botones</td>
+<td>3V3 a GND sin corto</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>U2 LIS3DHTR</strong></td>
+<td>Aire caliente 300 °C, pads preestañados, aluminio alrededor</td>
+<td>D4, D5 y D7 en modo diodo: ~0.71 V</td>
+</tr>
+<tr>
+<td>9</td>
+<td>XIAO</td>
+<td>Cautín; también sus pads BAT+ y BAT− de abajo, <strong>sin unirlos entre sí</strong></td>
+<td>USB reconoce la placa</td>
+</tr>
+<tr>
+<td>10</td>
+<td>J2, J3, J4</td>
+<td>Cautín</td>
+<td>Verificar polaridad de la batería</td>
+</tr>
+<tr>
+<td>11</td>
+<td>J1 y pantalla</td>
+<td>Cautín. Orden: RST, CS, DC, SDA, SCL, GND, VCC</td>
+<td>Sin puentes entre pines vecinos</td>
 </tr>
 </tbody>
 </table>
 <h2>Pruebas después de soldar</h2>
 <ol>
-<li><strong>Sin batería ni display</strong>: conectar USB-C y medir 3V3 en el pad <code>3V3</code>.</li>
-<li>Escanear I2C (debe aparecer <strong>0x18</strong>).</li>
-<li>Probar <code>DISP_PWR</code>: GPIO en LOW debe dar 3.3 V en <code>VCC_DISP</code>; en HIGH, ~0 V.</li>
-<li>Leer <code>VBAT_DIV</code> con la batería conectada (≈ Vbat/2).</li>
-<li>Conectar el display y correr el firmware de <a href="07-firmware.html">pruebas</a>.</li>
+<li>Solo USB: 3.3 V en el pad <code>3V3</code>.</li>
+<li>Escaneo I2C: aparece <strong>0x18</strong> (<code>firmware/Kiro_LIS3DH_Test</code>).</li>
+<li>Cargar <a href="07-firmware.html">Kiro_Eyes</a>.</li>
+<li>Conectar la batería y probar los botones.</li>
 </ol>
-<h2>Referencias de la práctica</h2>
-<p>La metodología de diseño en Altium está documentada en la guía "Creación de PCBs → Altium" del portafolio (alesso-24.github.io/portfolio).</p><div class="pager"><span>← <a href="05-fabricacion.html">Fabricación</a></span><span><a href="07-firmware.html">Firmware</a> →</span></div></main></html>
+<h2>Si algo no responde</h2>
+<table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Qué revisar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>USB no detecta la XIAO</td>
+<td>Cable de datos; mantener BOOT al conectar; residuo bajo la XIAO</td>
+</tr>
+<tr>
+<td>Pantalla negra</td>
+<td>3.3 V en J1 VCC; puentes entre CS, DC, SDA y SCL</td>
+</tr>
+<tr>
+<td>Acelerómetro no aparece</td>
+<td>Flux bajo el chip; medir SDA y SCL a GND; recalentar</td>
+</tr>
+<tr>
+<td>Lecturas que cambian solas</td>
+<td>Flux o alcohol sin secar</td>
+</tr>
+</tbody>
+</table><div class="pager"><span>← <a href="05-fabricacion.html">Fabricación</a></span><span><a href="07-firmware.html">Firmware</a> →</span></div></main></html>

@@ -2,6 +2,11 @@
 
 Consejos: misma cámara macro, placa seca y limpia de flux, buena luz de lado, sin reflejos; fondo mate. Para mediciones, que se vea **la punta y el número** del Hioki. Nombrar como `NN-descripcion.jpg`.
 
+## Recibido el 2026-12-07
+Pistola de aire caliente y escudo de aluminio sobre el acelerómetro (cubre la #18), esponja de latón y su video, pasta para soldar, y dos videos de la **primera** placa (en la mano bajo la lupa y funcionando en la mesa). Siguen faltando las de la lista de abajo.
+
+Después llegaron las de las herramientas, la estación Kaisi 878DD y la segunda placa a medio armar: ver [`fotos/2026-12-07-catalogo/`](../fotos/2026-12-07-catalogo/LEEME.md).
+
 ## Prioridad alta
 | # | Foto o video | Para qué sirve en la documentación |
 |---|---|---|

@@ -4,7 +4,14 @@
 
 Tamagotchi estilo "Lil Guy / Starboy" de Alessandro: **dos ojos planos de color sobre fondo negro** en pantalla redonda, con 2 botones. Versión **madura (V38, 2026-11-17: V37 + intro KIRO)**: el diseño definitivo es el **Estudio v4** y es lo que se sigue puliendo. Lo anterior (sistema genoma + clips) está intacto en `alternativa_genoma_clips/` (no se usa; ver su `LEEME.md`).
 
-## DONDE NOS QUEDAMOS (2026-12-04, cierre del dia) — LEER ESTO PRIMERO
+## DONDE NOS QUEDAMOS (2026-12-07, cierre) — LEER ESTO PRIMERO
+- **Publicado en el portafolio**: una sola página de Kiro (documentación de Producción Electrónica; `/project/kiro` redirige) con visores 3D (placa, armado, piezas), descargas, carcasa e instrucciones; y la guía «Teoría de soldadura».
+- **Carcasa diseñada**: `hardware/carcasa/` (STL y SLDPRT). Pestaña de pantalla arriba, botones arriba a los lados, USB-C abajo.
+- **PCB real: 40.0 × 45.5 mm** (no 55). Aire caliente 300 °C.
+- **Revisar con la carcasa impresa**: (1) la XIAO debe quedar ~1.4 mm sobre la PCB para que el USB-C entre en la ranura (9.4 × 3.8 mm); la pared tiene ~4.9 mm, comprobar que la clavija haga clic; (2) batería de máx. 20.4 × 37.8 mm (la 503048 NO cabe); (3) que el cuerpo 12 × 12 de los botones quepa.
+- **Siguiente**: imprimir y probar ajuste; reparar J1 de la segunda placa; exportar STEP y librerías desde Altium; fotos de `docs/14-fotos-pendientes.md`.
+
+## Cierre anterior (2026-12-04)
 - **Entrega hecha** con `Descargas\Kiro_Portatil.zip` (`herramientas/make_portatil.py`): `Abrir Kiro.bat` detecta la XIAO solo (PowerShell `herramientas/portatil/Kiro.ps1`), Web Serial como alternativa, demo con raton, botones virtuales, tamano de ojos, modo solo ojos. Sin probar en otra PC ni Mac.
 - **Placa nueva**: todo soldado y medido; LIS3DH funciona. **Pantalla inestable** (J1: SCL p5 se hunde; hubo puente p2-p3). Firmware cargado: modo suave (150 MHz, SPI 12.5 MHz, 4 mA), `Salud.h` apaga la pantalla si una linea muere y nunca la reenciende sola (serial `P`). Paso a paso completo: `docs/13-segunda-placa.md`.
 - **Fotos**: 45 originales clasificadas en `fotos/2026-12-03-soldadura/` (Alessandro debe confirmar 01, 02 y 09). Faltantes: `docs/14-fotos-pendientes.md`.
@@ -73,8 +80,7 @@ Puerto COM6 (a veces COM5); cerrar monitores serie antes de subir. Compila: ~116
 | Azul corto | Siguiente emoción (~3.4 s): curioso, feliz, amor, sorprendido, orgulloso, hype, cara llena, pantalla de color, enojado, triste, ansioso, frío, mareado, bostezo, batería baja, guiño, eléctrico (17) |
 | Azul largo (0.8 s) | Ver batería (ojos-medidor) |
 | Azul 3 s | **Apagar** (deep sleep DORMANT: pantalla y Q1 off; despierta con el azul; la criatura se conserva) |
-| Verde (mantener) | Amor |
-| Verde 5 s | Renacer: criatura nueva, nacimiento, se guarda (EEPROM, magic `0xA110C0DF` + seed). PROVISIONAL |
+| 8 pulsaciones azules rápidas (<4 s) | Renacer: criatura nueva, nacimiento, se guarda (EEPROM, magic `0xA110C0DF` + seed). El botón verde está DESACTIVADO (falsos) |
 Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, abre los ojos contenta.
 **Autonomía**: emoción espontánea cada ~25-45 s; 35 s sin tocar = bostezo; 100 s = bostezo y duerme (arcos; la pantalla no se apaga); cualquier botón despierta. Eléctrico y batería baja NO salen solos. Batería SIMULADA (100->3 % en 3 min, 1 min vacía, ciclo).
 **Serial 115200**: `1..9` expresión, espacio siguiente, `t` otro color (sin guardar), `n` criatura nueva sin guardar, `R` renacer y guardar, `?` imprime `[ID]`, `w` guiño, `v` batería, `j` ruido, `k`/`K` sacudida, `x` desprecio, `b` batería simulada on/off, `f` velocidad SPI (25/31/42/62 MHz), `d` línea de rendimiento, `z` apagar (deep sleep), `B` ADC crudo de los dos divisores de batería, `H` reconexión en caliente de la pantalla on/off, `I` reinicializar la pantalla. **Evitar `u` (USB) e `i` (frío)**: dejan banderas activas hasta reiniciar.
@@ -92,7 +98,7 @@ Al encender: sin criatura guardada -> nace y guarda; con guardada -> NO nace, ab
 - Trampas de herramienta: comandos Bash largos/heredocs grandes fallan -> escribir script con Write y ejecutarlo; Python en Windows no entiende `/tmp`; `ffmpeg` del PC es de 2013 (usar OpenCV); bajo Windows ojo con CRLF.
 
 ## Estado y pendientes
-**Estado (2026-11-28)**: la PCB Kiro v1 está ensamblada y corriendo `Kiro_Eyes` (V38 + pinout de PCB, apagado por azul 3 s, medidor de batería real, protecciones de arranque, botones activos, `ALLOW_REBIRTH 1`, `hotplug` apagado). Pantalla soldada a J1 y funcionando a ~60 fps; batería baja y **cargando**; **el LIS3DH NO funciona** (fugas a GND en SDA/SCL/INT2/D3; hipótesis: flux o puente bajo el LGA; limpiar con alcohol el lunes y remedir). Todas las mediciones del día están en `docs/12-bringup-mediciones.md`. Se perdió la criatura guardada anterior (renacer accidental por D9 a GND sin botón); hoy hay una criatura nueva.
+**Estado histórico (2026-11-28, primera placa; lo vigente está en «DONDE NOS QUEDAMOS»)**: la PCB Kiro v1 está ensamblada y corriendo `Kiro_Eyes` (V38 + pinout de PCB, apagado por azul 3 s, medidor de batería real, protecciones de arranque, botones activos, `ALLOW_REBIRTH 1`, `hotplug` apagado). Pantalla soldada a J1 y funcionando a ~60 fps; batería baja y **cargando**; **el LIS3DH NO funciona** (fugas a GND en SDA/SCL/INT2/D3; hipótesis: flux o puente bajo el LGA; limpiar con alcohol el lunes y remedir). Todas las mediciones del día están en `docs/12-bringup-mediciones.md`. Se perdió la criatura guardada anterior (renacer accidental por D9 a GND sin botón); hoy hay una criatura nueva.
 1. **Calificar las 50 criaturas base** (`estudio/calificar_50.html`) para afinar el generador.
 2. Confirmar en la pantalla real: nacimiento V36, SPI 41.7 MHz sin basura, botón verde 5 s físico.
 3. Tearing (ver arriba).
@@ -151,6 +157,7 @@ Alessandro suelda otra PCB Kiro v1: XIAO nueva y pantalla nueva. Se suelda **pie
 **Para descartar el LIS3DH con certeza**: anotar origen/marcaje del chip (LCSC C15134 vs AliExpress `C3H`/`DG2C7`, que fallo 3 veces y puede ser falso); soldar con aire caliente si es posible; medir D4, D5, D7, D3 y 3V3 a GND antes y despues de U2 (valores base arriba); no unir pines 11/INT1 ni NC a GND. La placa anterior tambien: fuga de SDA/SCL/D3 desaparecio al quitar el chip original.
 
 ## Bitácora breve
+- 2026-12-07: documentación. Capítulos 13 y 14 en el sitio y el README; fotos nuevas (aire caliente, aluminio, pasta, esponja). En el portafolio (rama `docs/soldadura-y-kiro-correcciones`, SIN desplegar): textos del acelerómetro corregidos, diseño en Altium paso a paso y borrador de «Teoría de soldadura».
 - 2026-11-28: **Primer bring-up en la PCB Kiro v1** (XIAO soldada, pantalla soldada después). Firmware `Kiro_Eyes.ino` ahora con `KIRO_PCB 1` (DC=GPIO28, CS=27, sin RST, DISP_PWR=GPIO5 LOW=ON, SCK=2, MOSI=3, botones GPIO0 azul y GPIO4 verde), `KIRO_NO_BTN 0`, `ALLOW_REBIRTH 0` (verde 5 s ya NO renace; serial `R` sí), reconexión en caliente `hotplug=false` (serial `H` activa: corta/da energía con Q1 y reinicializa cada 5 s; `I` reinicia ya). Pantalla se ve bien a 60 fps (Alessandro: "parece funcionar bien"); tuvo un parpadeo antes de soldarla, causa NO confirmada (sospechas: contacto sin soldar, o caída de tensión en Q1 BSS84 si vuelve: probar puente J1 pin1↔pin7).
   - **LIS3DH NO funciona**: SDA(D4) ~0.2 kΩ a GND, SCL(D5), INT2(D7) y gate de Q1 (D3) con fugas de ~3-5 kΩ a GND (medido con 20k, sin unidad en pantalla = kΩ). 3V3 sí llega (3.26 V en J1 p1, R1/R2/R5, C5). Control D1/D2/D6/D8/D9/D10 = abierto. Hipótesis: flux/puente bajo el LGA (sin pistola de calor). **Pendiente lunes**: limpiar con alcohol isopropílico + cepillo y remedir; si persiste, retrabajo con calor o módulo LIS3DH externo. Sketches de diagnóstico: `firmware/Kiro_Bringup/`.
   - **Se perdió la criatura guardada**: D9 leía GND y el firmware hizo "renacer" (guardó semilla nueva). Ahora hay protección en el arranque y el renacer por botón está desactivado. La fuga de D9 era con el botón sin conectar; con el botón verde conectado se comporta normal (6 pulsaciones cortas de 155-200 ms, sin pegarse, medido 2026-11-28). El renacer solo ocurre si se mantiene el verde ≥5 s.

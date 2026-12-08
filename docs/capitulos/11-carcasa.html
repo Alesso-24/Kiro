@@ -14,13 +14,48 @@ pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:1
 blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--ac);background:#101014;color:#cfc9bd;border-radius:0 8px 8px 0}
 em{color:#b9b3a6}
 .pager{display:flex;justify-content:space-between;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
-</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>11. Carcasa</h1>
+</style><nav class="top"><b>Kiro</b><a href="../index.html">Inicio</a><a href="../estudio/kiro_v4.html">Estudio de animaciones</a><a href="../estudio/intro_kiro_10.html">Intros</a><a href="01-concepto.html">Concepto</a><a href="02-hardware.html">Hardware y BOM</a><a href="03-esquematico.html">Esquemático</a><a href="04-pcb.html">PCB</a><a href="05-fabricacion.html">Fabricación</a><a href="06-ensamble.html">Ensamble</a><a href="07-firmware.html">Firmware</a><a href="08-animaciones.html">Animaciones</a><a href="09-inconsistencias.html">Inconsistencias</a><a href="10-pendientes.html">Pendientes y bitácora</a><a href="11-carcasa.html">Carcasa</a><a href="12-bringup-mediciones.html">Bring-up y mediciones</a><a href="13-segunda-placa.html">Segunda placa</a><a href="14-fotos-pendientes.html">Fotos pendientes</a><a href="https://github.com/Alesso-24/Kiro">GitHub</a></nav><main><h1>11. Carcasa</h1>
 <blockquote>
-<p><strong>Estado: pendiente.</strong> La PCB (<strong>Kiro v1</strong>) y el firmware ya existen; falta diseñar la carcasa. Este capítulo reúne lo que ya se sabe para empezar el diseño.</p>
+<p><strong>Estado: diseñada.</strong> Archivos en <a href="https://github.com/Alesso-24/Kiro/tree/main/hardware/carcasa/"><code>hardware/carcasa/</code></a>: <code>kiro-carcasa-tapa.stl</code> y <code>kiro-carcasa-base.stl</code>, con sus fuentes de SolidWorks 2026 (<code>.SLDPRT</code>). Falta documentar la impresión y el ajuste real.</p>
 </blockquote>
+<h2>Medidas del diseño (leídas de los STL)</h2>
+<table>
+<thead>
+<tr>
+<th>Dato</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tapa</td>
+<td>75.9 × 74.2 × 9.4 mm, ventana de ~36 mm, dos postes de 4.5 mm</td>
+</tr>
+<tr>
+<td>Base</td>
+<td>75.9 × 74.3 × 25.6 mm</td>
+</tr>
+<tr>
+<td>Hueco de la placa</td>
+<td>forma de la PCB (40 mm), apoyo a 12.6 mm del fondo</td>
+</tr>
+<tr>
+<td>Batería</td>
+<td>20.4 × 37.8 mm, ~12 mm de fondo</td>
+</tr>
+<tr>
+<td>USB-C</td>
+<td>ranura abajo de 9.4 × 3.8 mm, centro a 17.6 mm del fondo. La XIAO debe quedar ~1.4 mm sobre la PCB. La pared tiene ~4.9 mm: comprobar que la clavija entre hasta el fondo</td>
+</tr>
+<tr>
+<td>Botones</td>
+<td>táctiles 12×12 mm con tapa, arriba a los lados (azul izquierda, verde derecha)</td>
+</tr>
+</tbody>
+</table>
 <h2>Qué debe resolver</h2>
 <ul>
-<li>Alojar la <strong>PCB circular</strong> (~55 mm de diámetro, con una pestaña rectangular hacia el header del display; ver <a href="04-pcb.html">capítulo 4</a>).</li>
+<li>Alojar la <strong>PCB circular</strong> (40 mm de diámetro, con una pestaña rectangular hacia el header del display; ver <a href="04-pcb.html">capítulo 4</a>).</li>
 <li>Dejar ver el <strong>display GC9A01</strong> redondo (1.28").</li>
 <li>Dar acceso al <strong>USB-C</strong> del XIAO (carga y programación).</li>
 <li>Alojar la <strong>batería LiPo</strong> (Unit 60-20-35, 400 mAh; por el código probablemente 6.0 × 20 × 35 mm — medir la real).</li>
@@ -40,7 +75,7 @@ em{color:#b9b3a6}
 <tbody>
 <tr>
 <td>Cuerpo de la PCB</td>
-<td>círculo de radio 27.5 mm (Ø 55 mm) + pestaña rectangular</td>
+<td>círculo de radio 20 mm (Ø 40 mm) + pestaña; 40.0 × 45.5 mm en total</td>
 <td><code>PCB1.PcbDoc</code>, Gerbers</td>
 </tr>
 <tr>
